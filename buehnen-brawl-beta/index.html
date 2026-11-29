@@ -154,7 +154,22 @@ const sfx = {
   strobe(big) { noise(0.06, big ? 0.3 : 0.15, 5000, 'highpass'); tone(big ? 90 : 1800, big ? 0.4 : 0.05, big ? 'sine' : 'square', big ? 0.4 : 0.04); },
   bonk() { tone(150, 0.12, 'sine', 0.3, -70); noise(0.06, 0.15, 500); },
   stamp() { noise(0.5, 0.5, 260); tone(70, 0.5, 'sine', 0.5, -30); },
-  booked() { noise(0.05, 0.5, 2500, 'highpass'); tone(320, 0.16, 'sine', 0.55, -220); noise(0.22, 0.45, 900, 'bandpass'); tone(160, 0.2, 'square', 0.12, -90); noise(0.12, 0.2, 4000, 'highpass', 0.04); },   // GEBUCHT-Stempel: Klatsch + Wumms, auch am Handy hörbar
+  booked() {   // GEBUCHT-Stempel: harter Knall – Klick, verzerrter Wumms mit Sub, Holz-Klack, Raumhall; auch am Handy laut
+    if (!AC) return; if (!noiseBuf) noise(0.01, 0.0001, 100);
+    const t = AC.currentTime, out = AC.createGain(); out.gain.value = 0.46; out.connect(master);
+    const dist = AC.createWaveShaper(); dist.curve = distCurve(45); const dg = AC.createGain(); dg.gain.value = 0.75; dist.connect(dg); dg.connect(out);
+    const osc = (type, f0, f1, dur, vol, dest, att = 0.002) => { const o = AC.createOscillator(), g = AC.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur * 0.7);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + att); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(g); g.connect(dest); o.start(t); o.stop(t + dur + 0.05); };
+    const nz = (type, f, q, dur, vol, dest, d = 0) => { const n = AC.createBufferSource(), fl = AC.createBiquadFilter(), g = AC.createGain(); n.buffer = noiseBuf; n.loop = true; fl.type = type; fl.frequency.value = f; fl.Q.value = q;
+      g.gain.setValueAtTime(vol, t + d); g.gain.exponentialRampToValueAtTime(0.0001, t + d + dur); n.connect(fl); fl.connect(g); g.connect(dest); n.start(t + d); n.stop(t + d + dur + 0.05); };
+    osc('sine', 240, 42, 0.45, 1.0, dist);          // Wumms (verzerrt → hörbar auf kleinen Lautsprechern)
+    osc('sine', 90, 32, 0.6, 0.7, out);             // Sub für große Boxen
+    osc('square', 1100, 300, 0.05, 0.25, out);      // Holz-Klack
+    nz('highpass', 3000, 0.7, 0.04, 1.0, out);      // Klick-Transient
+    nz('bandpass', 1300, 1.2, 0.28, 0.9, dist);     // Crack
+    nz('lowpass', 2500, 0.7, 0.18, 0.5, out);
+    nz('bandpass', 700, 0.8, 0.9, 0.18, out, 0.05); // Raumhall
+  },
   tick() { noise(0.03, 0.1, 6000, 'highpass'); },
   key() { tone(rand(1600, 2600), 0.03, 'square', 0.025); noise(0.02, 0.06, 5000, 'highpass'); },
   enter() { tone(600, 0.08, 'square', 0.05); tone(900, 0.12, 'square', 0.05, 0, 0.07); noise(0.35, 0.12, 2500, 'bandpass', 0.06); },
@@ -258,6 +273,13 @@ const M_CH = [   // Am – F – C – G (Bass eine Oktave tiefer, damit er unte
   { b: 55, n: [440, 523.25, 659.25] }, { b: 43.65, n: [349.23, 440, 523.25] },
   { b: 65.41, n: [392, 523.25, 659.25] }, { b: 49, n: [392, 493.88, 587.33] }
 ];
+const XM_CH = [   // Weihnachten: C – Am – G7 – C (Dur, festlich)
+  { b: 65.41, n: [392, 523.25, 659.25] }, { b: 55, n: [440, 523.25, 659.25] },
+  { b: 49, n: [392, 493.88, 698.46] }, { b: 65.41, n: [392, 523.25, 659.25] }
+];
+// „Deck the Halls“ (traditionell, gemeinfrei): [16tel-Schritt, Frequenz, Länge in 16teln]
+const DECK = [[[0, 783.99, 6], [6, 698.46, 2], [8, 659.25, 4], [12, 587.33, 4]], [[0, 523.25, 4], [4, 587.33, 4], [8, 659.25, 4], [12, 523.25, 4]],
+  [[0, 587.33, 2], [2, 659.25, 2], [4, 698.46, 2], [6, 587.33, 2], [8, 659.25, 6], [14, 587.33, 2]], [[0, 523.25, 4], [4, 493.88, 4], [8, 523.25, 8]]];
 function mNote(freq, t, dur, type, vol, cut) {
   const o = AC.createOscillator(), g = AC.createGain(), f = AC.createBiquadFilter();
   o.type = type; o.frequency.setValueAtTime(freq, t); f.type = 'lowpass'; f.frequency.value = cut || 2400;
@@ -272,7 +294,7 @@ function mNoise(t, dur, vol, freq, type) {
 }
 function musicStep(i, t) {   // Lobby: dynamisch, 122 BPM, 16tel-Raster – Four-on-the-floor, Clap, Offbeat-Hats, Oktav-Bass, Pluck-Arpeggio, Fill alle 4 Takte
   if (!fDist || fDist.context !== AC) { fDist = AC.createWaveShaper(); fDist.curve = distCurve(30); const fg = AC.createGain(); fg.gain.value = 0.5; fDist.connect(fg); fg.connect(MUSIC.gain); }
-  const st = i % 16, bar = (i >> 4) % 4, ch = M_CH[bar], phrase = (i >> 6) % 2, bl = 60 / 122 * 4;
+  const st = i % 16, bar = (i >> 4) % 4, ch = (XMAS ? XM_CH : M_CH)[bar], phrase = (i >> 6) % 2, bl = 60 / 122 * 4;
   if (st % 4 === 0) { fOsc('sine', 140, t, 0.22, 0.45, 700, 0.003, false, 48); mNoise(t, 0.015, 0.08, 3500, 'highpass'); }   // Kick
   if (st === 4 || st === 12) { mNoise(t, 0.14, 0.1, 1500, 'bandpass'); mNoise(t + 0.012, 0.1, 0.06, 2200, 'bandpass'); }   // Clap
   if (st % 4 === 2) mNoise(t, 0.09, 0.035, 8000, 'highpass');   // Offbeat-Hat
@@ -283,8 +305,15 @@ function musicStep(i, t) {   // Lobby: dynamisch, 122 BPM, 16tel-Raster – Four
   if (st === 0) ch.n.forEach(f => fOsc('sawtooth', f / 2, t, bl * 0.97, XMAS ? 0.008 : 0.018, 1300, 0.25));   // Fläche
   const arp = [0, 1, 2, 1][(st >> 1) % 4], oct = phrase && st >= 8 ? 2 : 1;
   if (st % 2 === 0) fOsc('sawtooth', ch.n[arp] * oct, t, 0.16, XMAS ? 0.008 : 0.028, 2000 + 600 * Math.sin(i * 0.05), 0.004);   // Pluck mit wanderndem Filter
-  if (XMAS && st % 2 === 0) bell(ch.n[arp] * oct * 2, t, 0.07, 0.7);   // Glöckchen spielen das Arpeggio mit
-  if (phrase && (st === 0 || st === 10)) { fOsc('triangle', ch.n[2] * 2, t, 0.5, 0.03, 3000, 0.02); if (XMAS) bell(ch.n[2] * 4, t, 0.09, 1.6); }   // Glanz-Ton
+  if (XMAS && st % 2 === 0) bell(ch.n[arp] * oct * 2, t, 0.035, 0.5);   // Glöckchen spielen leise das Arpeggio mit
+  if (XMAS) {   // Melodie: Glockenspiel + weiche Flöte, in der zweiten Phrase eine Oktave höher gedoppelt
+    for (const [s0, f, len] of DECK[bar]) if (st === s0) { const d = len * 60 / 122 / 4;
+      bell(f, t, 0.12, Math.max(0.7, d * 1.5)); fOsc('triangle', f, t, d * 0.95, 0.05, 3000, 0.02); fOsc('sine', f / 2, t, d * 0.95, 0.03, 2000, 0.02);
+      if (phrase) bell(f * 2, t, 0.06, Math.max(0.5, d)); }
+    if (bar === 3 && st === 12 && phrase) for (let k = 0; k < 8; k++) bell(1046.5 * Math.pow(2, k / 7 * 1.5), t + k * 0.045, 0.035, 0.5);   // Glitzer-Glissando
+    if (st === 0 && bar === 0) bell(261.63, t, 0.06, 2.2);   // tiefe Kirchenglocke zum Phrasenstart
+  }
+  if (!XMAS && phrase && (st === 0 || st === 10)) fOsc('triangle', ch.n[2] * 2, t, 0.5, 0.03, 3000, 0.02);   // Glanz-Ton
 }
 function musicTick() {
   const menu = scene === 'title' || scene === 'online' || scene === 'select' || scene === 'arena', fight = scene === 'countdown' || scene === 'fight';
@@ -1272,7 +1301,7 @@ const isCPU = () => settings.mode === 1 && !NET.role;
 // Patch = Fehlerbehebungen. Die oberste Zeile ist die aktuelle Version; das Update-Fenster zeigt nur die
 // Neuerungen der neuesten Version mit Spieler-Infos (reine Bugfix-Versionen bleiben stumm).
 const CHANGELOG = [
-  { v: '4.6.5', news: [] },   // Beta-Stand – jede Beta-Veröffentlichung zählt hier hoch, sonst lädt sich die App nicht neu
+  { v: '4.6.6', news: [] },   // Beta-Stand – jede Beta-Veröffentlichung zählt hier hoch, sonst lädt sich die App nicht neu
   { v: '4.5.0', chars: ['sfx'], news: [
     ['🧨', 'Neuer Kämpfer: der SFX Operator – Finisher „Falscher Kanal“'],
     ['🏕️', 'Neues Venue: Trailerpark am Waldrand'],
@@ -4158,7 +4187,8 @@ function arenaConfirm() {
 }
 function stepArena() {
   if (arenaPick) {
-    if (++arenaPick.t === 7) { sfx.booked(); shake = Math.max(shake, 6); }
+    if (++arenaPick.t === 7) { sfx.booked(); shake = 16; flashScreen = 6; flashCol = '255,255,255'; }
+    shake *= 0.86; if (shake < 0.3) shake = 0; if (flashScreen > 0) flashScreen--;
     if (arenaPick.t === 100) { const ar = arenaPick.ar; if (NET.role === 'host') netStart(ar); else if (!NET.role) { sfx.go(); startMatch(ar); } }
     return;
   }
@@ -4543,7 +4573,7 @@ function render() {
   if (scene === 'title') { drawTitle(); if (a2hs) { ui = []; drawA2HS(); } else if (news) { ui = []; ctx.fillStyle = 'rgba(0,0,0,0.72)'; ctx.fillRect(0, 0, W, H); if (!reOpen) openNews(); } else if (HS.show) { ui = []; drawBoard(); } drawToast(); return; }
   if (scene === 'online') { drawOnline(); drawToast(); return; }
   if (scene === 'select') { drawSelect(); drawToast(); return; }
-  if (scene === 'arena') { drawArenaSelect(); drawToast(); return; }
+  if (scene === 'arena') { c.save(); if (shake) c.translate(rand(-shake, shake), rand(-shake, shake)); drawArenaSelect(); c.restore(); if (flashScreen > 0) { c.fillStyle = `rgba(${flashCol},${flashScreen / 12})`; c.fillRect(0, 0, W, H); } drawToast(); return; }
   c.save();
   const sx = shake ? rand(-shake, shake) : 0, sy = shake ? rand(-shake, shake) : 0;
   c.translate(W / 2 + sx, H / 2 + sy); c.scale(cam.z, cam.z); c.translate(-cam.x, -cam.y);
