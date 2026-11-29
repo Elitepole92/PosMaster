@@ -154,22 +154,22 @@ const sfx = {
   strobe(big) { noise(0.06, big ? 0.3 : 0.15, 5000, 'highpass'); tone(big ? 90 : 1800, big ? 0.4 : 0.05, big ? 'sine' : 'square', big ? 0.4 : 0.04); },
   bonk() { tone(150, 0.12, 'sine', 0.3, -70); noise(0.06, 0.15, 500); },
   stamp() { noise(0.5, 0.5, 260); tone(70, 0.5, 'sine', 0.5, -30); },
-  booked() {   // GEBUCHT-Stempel: harter Knall – Klick, verzerrter Wumms mit Sub, Holz-Klack, Raumhall; auch am Handy laut
+  booked() {   // GEBUCHT-Stempel kracht auf den Tisch: dumpfer Aufprall, Holzkrachen, nachklapperndes Zeug – keine Tonhöhenfahrten
     if (!AC) return; if (!noiseBuf) noise(0.01, 0.0001, 100);
-    const t = AC.currentTime, out = AC.createGain(); out.gain.value = 0.46; out.connect(master);
-    const dist = AC.createWaveShaper(); dist.curve = distCurve(45); const dg = AC.createGain(); dg.gain.value = 0.75; dist.connect(dg); dg.connect(out);
-    const osc = (type, f0, f1, dur, vol, dest, att = 0.002) => { const o = AC.createOscillator(), g = AC.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur * 0.7);
-      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + att); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(g); g.connect(dest); o.start(t); o.stop(t + dur + 0.05); };
-    const nz = (type, f, q, dur, vol, dest, d = 0) => { const n = AC.createBufferSource(), fl = AC.createBiquadFilter(), g = AC.createGain(); n.buffer = noiseBuf; n.loop = true; fl.type = type; fl.frequency.value = f; fl.Q.value = q;
-      g.gain.setValueAtTime(vol, t + d); g.gain.exponentialRampToValueAtTime(0.0001, t + d + dur); n.connect(fl); fl.connect(g); g.connect(dest); n.start(t + d); n.stop(t + d + dur + 0.05); };
-    osc('sine', 240, 42, 0.45, 1.0, dist);          // Wumms (verzerrt → hörbar auf kleinen Lautsprechern)
-    osc('sine', 90, 32, 0.6, 0.7, out);             // Sub für große Boxen
-    osc('square', 1100, 300, 0.05, 0.25, out);      // Holz-Klack
-    nz('highpass', 3000, 0.7, 0.04, 1.0, out);      // Klick-Transient
-    nz('bandpass', 1300, 1.2, 0.28, 0.9, dist);     // Crack
-    nz('lowpass', 2500, 0.7, 0.18, 0.5, out);
-    nz('bandpass', 700, 0.8, 0.9, 0.18, out, 0.05); // Raumhall
+    const t = AC.currentTime, out = AC.createGain(); out.gain.value = 0.74; out.connect(master);
+    const dist = AC.createWaveShaper(); dist.curve = distCurve(12); const dg = AC.createGain(); dg.gain.value = 0.6; dist.connect(dg); dg.connect(out);
+    const nz = (type, f, q, dur, vol, dest, d = 0) => { const n = AC.createBufferSource(), fl = AC.createBiquadFilter(), g = AC.createGain(); n.buffer = noiseBuf; n.loop = true; n.playbackRate.value = 0.7 + Math.random() * 0.3; fl.type = type; fl.frequency.value = f; fl.Q.value = q;
+      g.gain.setValueAtTime(0.0001, t + d); g.gain.exponentialRampToValueAtTime(vol, t + d + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, t + d + dur); n.connect(fl); fl.connect(g); g.connect(dest); n.start(t + d); n.stop(t + d + dur + 0.05); };
+    const thud = (f, dur, vol, dest) => { const o = AC.createOscillator(), g = AC.createGain(); o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.003); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(g); g.connect(dest); o.start(t); o.stop(t + dur + 0.05); };
+    thud(55, 0.35, 0.9, out); thud(110, 0.12, 0.5, dist);   // Tischplatte: tiefer Wumms ohne Pitch-Sweep
+    nz('lowpass', 180, 0.7, 0.25, 1.0, out);                // Aufprall-Druck
+    nz('bandpass', 450, 1.0, 0.14, 1.0, dist);              // Holzkörper (verzerrt → laut am Handy)
+    nz('bandpass', 2200, 0.9, 0.05, 0.9, out);              // Krachen
+    nz('highpass', 5000, 0.7, 0.02, 0.6, out);              // Anschlag
+    [[0.09, 0.22], [0.16, 0.14], [0.21, 0.09], [0.25, 0.05]].forEach(([d, v]) => nz('bandpass', 1500 + Math.random() * 1500, 2, 0.04, v, out, d));   // Kram klappert nach
+    nz('lowpass', 700, 0.7, 0.5, 0.12, out, 0.02);          // Raum
   },
+  stampFall() { noise(0.14, 0.1, 900, 'bandpass'); noise(0.1, 0.06, 400, 'lowpass', 0.04); },
   tick() { noise(0.03, 0.1, 6000, 'highpass'); },
   key() { tone(rand(1600, 2600), 0.03, 'square', 0.025); noise(0.02, 0.06, 5000, 'highpass'); },
   enter() { tone(600, 0.08, 'square', 0.05); tone(900, 0.12, 'square', 0.05, 0, 0.07); noise(0.35, 0.12, 2500, 'bandpass', 0.06); },
@@ -249,22 +249,22 @@ function fightStep(i, t) {
   if (bar === 0 && st === 0) mNoise(t, 1.6, 0.08, 5000, 'highpass');
   if (bar === 3 && st >= 8 && st % 2 === 0 && st < 14) fOsc('sine', [200, 170, 140][(st - 8) / 2], t, 0.22, 0.35, 900, 0.003, true, 90);
   // galoppierender Bass (verzerrt, eine Oktave hoch gedoppelt – hörbar auf kleinen Lautsprechern)
-  if (st % 4 !== 1) { fOsc('sawtooth', ch.b, t, 0.11, 0.16, 700, 0.004, true); fOsc('sawtooth', ch.b * 2, t, 0.11, 0.07, 1100, 0.004, true); }
+  if (st % 4 !== 1) { const v = XMAS ? 0.5 : 1; fOsc('sawtooth', ch.b, t, 0.11, 0.16 * v, 700, 0.004, true); fOsc('sawtooth', ch.b * 2, t, 0.11, 0.07 * v, 1100, 0.004, true); }
   // Power-Chords: Grundton + Quinte + Oktave, synkopiert
-  if (st === 0 || st === 6 || st === 10) for (const m of [1, 1.4983, 2]) { const v = XMAS ? 0.5 : 1; fOsc('sawtooth', ch.b * 2 * m, t, st === 0 ? 0.32 : 0.18, 0.05 * v, 2400, 0.005, true); fOsc('sawtooth', ch.b * 2 * m * 1.006, t, st === 0 ? 0.32 : 0.18, 0.04 * v, 2400, 0.005, true); }
+  if (st === 0 || st === 6 || st === 10) for (const m of [1, 1.4983, 2]) { const v = XMAS ? 0.3 : 1; fOsc('sawtooth', ch.b * 2 * m, t, st === 0 ? 0.32 : 0.18, 0.05 * v, 2400, 0.005, true); fOsc('sawtooth', ch.b * 2 * m * 1.006, t, st === 0 ? 0.32 : 0.18, 0.04 * v, 2400, 0.005, true); }
   // Streicherfläche über den ganzen Takt
-  if (st === 0) ch.n.forEach(f => { fOsc('sawtooth', f / 2, t, bl * 0.98, XMAS ? 0.01 : 0.022, 1500, 0.35); fOsc('sawtooth', f / 2 * 1.004, t, bl * 0.98, XMAS ? 0.008 : 0.018, 1500, 0.35); });
+  if (st === 0) ch.n.forEach(f => { fOsc('sawtooth', f / 2, t, bl * 0.98, XMAS ? 0.006 : 0.022, 1500, 0.35); fOsc('sawtooth', f / 2 * 1.004, t, bl * 0.98, XMAS ? 0.005 : 0.018, 1500, 0.35); });
   // Bläser-Melodie in der zweiten Phrase: lange Töne, kein Gedudel
-  if (phrase && (st === 0 || st === 8)) { const f = st === 0 ? ch.n[2] : ch.n[1] * 2; fOsc('sawtooth', f, t, bl / 2 * 0.95, XMAS ? 0.015 : 0.04, 1800, 0.06); fOsc('square', f / 2, t, bl / 2 * 0.95, XMAS ? 0.006 : 0.015, 1200, 0.06); if (XMAS) bell(f * 2, t, 0.11, 1.6); }
+  if (phrase && (st === 0 || st === 8)) { const f = st === 0 ? ch.n[2] : ch.n[1] * 2; fOsc('sawtooth', f, t, bl / 2 * 0.95, XMAS ? 0.015 : 0.04, 1800, 0.06); fOsc('square', f / 2, t, bl / 2 * 0.95, XMAS ? 0.006 : 0.015, 1200, 0.06); if (XMAS) bell(f * 2, t, 0.16, 1.6); }
   if (XMAS) {   // Weihnachten: Glocken-Ostinato (Shchedryk/„Carol of the Bells“, gemeinfrei), Schlittenglocken, in jeder zweiten Phrase „Jingle Bells“
     const o = st % 8, os = bar === 3 ? [740, 659.25, 740, 622.25] : [783.99, 739.99, 783.99, 659.25];   // G–F#–G–E, über H-Dur F#–E–F#–D#
-    const ov = phrase ? 0.05 : 0.085;
+    const ov = phrase ? 0.09 : 0.15;
     if (o === 0) bell(os[0], t, ov, 0.5); else if (o === 2) bell(os[1], t, ov * 0.8, 0.3); else if (o === 3) bell(os[2], t, ov * 0.8, 0.3); else if (o === 4) bell(os[3], t, ov, 0.8);
-    if (o === 0 && !phrase) bell(os[0] / 2, t, 0.03, 0.9);
+    if (o === 0 && !phrase) bell(os[0] / 2, t, 0.06, 0.9);
     mNoise(t, 0.06, st % 4 === 2 ? 0.055 : 0.028, 9500, 'bandpass'); if (st % 4 === 2) mNoise(t + 0.025, 0.05, 0.03, 7200, 'bandpass');   // Schlittenglocken
     if (phrase) {   // Jingle Bells (gemeinfrei): H H H – H H H – H D G A – H
       const JB = [[[0, 987.77, 3], [4, 987.77, 3], [8, 987.77, 7]], [[0, 987.77, 3], [4, 987.77, 3], [8, 987.77, 7]], [[0, 987.77, 3], [4, 1174.66, 3], [8, 783.99, 5], [14, 880, 2]], [[0, 987.77, 15]]][bar];
-      for (const [s0, f, len] of JB) if (st === s0) { const d = len * 60 / 150 / 4; bell(f, t, 0.13, Math.max(0.6, d * 1.4)); fOsc('triangle', f / 2, t, d, 0.035, 2200, 0.01); fOsc('square', f / 2, t, d, 0.008, 1400, 0.02); }
+      for (const [s0, f, len] of JB) if (st === s0) { const d = len * 60 / 150 / 4; bell(f, t, 0.22, Math.max(0.6, d * 1.4)); fOsc('triangle', f / 2, t, d, 0.03, 2200, 0.01); }
     }
     if (bar === 3 && st >= 8 && phrase === 1) bell(1318.5 * Math.pow(2, (st - 8) / 12 * 2), t, 0.04, 0.4);   // kleines Glitzern ins nächste Glockenspiel
   }
@@ -1301,7 +1301,7 @@ const isCPU = () => settings.mode === 1 && !NET.role;
 // Patch = Fehlerbehebungen. Die oberste Zeile ist die aktuelle Version; das Update-Fenster zeigt nur die
 // Neuerungen der neuesten Version mit Spieler-Infos (reine Bugfix-Versionen bleiben stumm).
 const CHANGELOG = [
-  { v: '4.6.6', news: [] },   // Beta-Stand – jede Beta-Veröffentlichung zählt hier hoch, sonst lädt sich die App nicht neu
+  { v: '4.6.7', news: [] },   // Beta-Stand – jede Beta-Veröffentlichung zählt hier hoch, sonst lädt sich die App nicht neu
   { v: '4.5.0', chars: ['sfx'], news: [
     ['🧨', 'Neuer Kämpfer: der SFX Operator – Finisher „Falscher Kanal“'],
     ['🏕️', 'Neues Venue: Trailerpark am Waldrand'],
@@ -4187,6 +4187,7 @@ function arenaConfirm() {
 }
 function stepArena() {
   if (arenaPick) {
+    if (arenaPick.t === 1) sfx.stampFall();
     if (++arenaPick.t === 7) { sfx.booked(); shake = 16; flashScreen = 6; flashCol = '255,255,255'; }
     shake *= 0.86; if (shake < 0.3) shake = 0; if (flashScreen > 0) flashScreen--;
     if (arenaPick.t === 100) { const ar = arenaPick.ar; if (NET.role === 'host') netStart(ar); else if (!NET.role) { sfx.go(); startMatch(ar); } }
