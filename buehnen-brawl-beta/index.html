@@ -1249,7 +1249,7 @@ function stepHazardEnt(e) {
   }
 }
 const SHIELD_T = 36, SHIELD_PARRY = 12, SHIELD_CD = 60;   // Schild 0,6 s an, Konter in den ersten 0,2 s, danach 1 s Pause
-let itemT = 600;
+let itemT = 600, sleighT = 900;
 const FOOD_SMALL = { dmg: 3, kb: 1.6, scale: 0.01, ang: 10, meter: 0 }, FOOD_G = 0.5;
 const FORK_BOX = { x: -64, y: -62, w: 160, h: 62 };
 
@@ -1272,7 +1272,7 @@ const isCPU = () => settings.mode === 1 && !NET.role;
 // Patch = Fehlerbehebungen. Die oberste Zeile ist die aktuelle Version; das Update-Fenster zeigt nur die
 // Neuerungen der neuesten Version mit Spieler-Infos (reine Bugfix-Versionen bleiben stumm).
 const CHANGELOG = [
-  { v: '4.6.4', news: [] },   // Beta-Stand – jede Beta-Veröffentlichung zählt hier hoch, sonst lädt sich die App nicht neu
+  { v: '4.6.5', news: [] },   // Beta-Stand – jede Beta-Veröffentlichung zählt hier hoch, sonst lädt sich die App nicht neu
   { v: '4.5.0', chars: ['sfx'], news: [
     ['🧨', 'Neuer Kämpfer: der SFX Operator – Finisher „Falscher Kanal“'],
     ['🏕️', 'Neues Venue: Trailerpark am Waldrand'],
@@ -1336,7 +1336,7 @@ function startMatch(arena) {
   if (scene === 'select' && !arena) { enterArena(); return; }   // aus der Kämpferwahl erst zur Arena-Wahl
   ARENA = arena || (NET.role === 'guest' ? ARENA : pickArena(settings.arena));
   F = [makeFighter(ROSTER[sel[0].i], 0, 450), makeFighter(ROSTER[sel[1].i], 1, 830)];
-  parts = []; texts = []; ents = []; koFx = []; itemT = 600;
+  parts = []; texts = []; ents = []; koFx = []; itemT = 600; sleighT = 700 + (Math.random() * 400 | 0);
   freeze = 0; shake = 0; cutin = null; gameOverT = 0; paused = false; winner = null; goT = 0; flashScreen = 0;
   cam.x = 640; cam.y = 420; cam.z = 1; focusCam = null;
   scene = 'countdown'; countdown = 180; matchT = 0; HS.last = null; hazT = 720; resetXfx();
@@ -1672,6 +1672,16 @@ function stepEnts() {
       if (!e.dead && ((e.y >= STAGE.top && e.x > STAGE.x1 && e.x < STAGE.x2) || e.y > BLAST.y2)) { e.dead = true; dust(e.x, Math.min(e.y, STAGE.top), 4, 'rgba(240,248,255,'); }
       continue;
     }
+    if (e.type === 'sleigh') {   // fliegt in Bildschirm-Koordinaten; abgeworfen wird über der Bühne in Welt-Koordinaten
+      e.x += e.dir * 4.2; e.y += Math.sin(e.t * 0.05) * 0.5;
+      const wx = cam.x + (e.x - W / 2) / cam.z, wy = cam.y + (e.y + 10 - H / 2) / cam.z;
+      if (e.dropT < 0 && (e.dir > 0 ? wx >= e.dropWX : wx <= e.dropWX)) {
+        e.dropT = e.t;
+        if (settings.items) { ents.push({ type: 'gadget', kind: 'snow', x: wx, y: Math.min(wy, STAGE.top - 200), landed: false, t: 0, owner: null }); sfx.drop(); }
+      }
+      if (e.dir > 0 ? e.x > W + 400 : e.x < -400) e.dead = true;
+      continue;
+    }
     if (e.type === 'bolt') { if (e.t > 22) e.dead = true; continue; }
     if (e.type === 'trojan') {
       const owner = e.owner, o = F[1 - owner.idx];
@@ -1757,8 +1767,14 @@ function stepItems() {
   if (!settings.items || ents.some(e => e.type === 'gadget')) return;
   if (--itemT > 0) return;
   itemT = Math.floor(rand(720, 1200));
-  ents.push({ type: 'gadget', kind: pick(Object.keys(GADGETS).filter(k => k !== 'snow' || XMAS).concat(XMAS ? ['snow'] : [])), x: rand(STAGE.x1 + 60, STAGE.x2 - 60), y: Math.min(cam.y - H / 2 / cam.z - 40, 40), landed: false, t: 0, owner: null });
+  ents.push({ type: 'gadget', kind: pick(Object.keys(GADGETS).filter(k => k !== 'snow')), x: rand(STAGE.x1 + 60, STAGE.x2 - 60), y: Math.min(cam.y - H / 2 / cam.z - 40, 40), landed: false, t: 0, owner: null });
   sfx.drop();
+}
+function stepSleigh() {   // Weihnachten: der Weihnachtsmann fliegt vorbei und wirft das Schneeball-Gadget ab (nur so kommt es ins Spiel)
+  if (--sleighT > 0 || ents.some(e => e.type === 'sleigh')) return;
+  sleighT = Math.floor(rand(1500, 2400));
+  const dir = Math.random() < 0.5 ? 1 : -1;
+  ents.push({ type: 'sleigh', id: frame, x: dir > 0 ? -380 : W + 380, y: 105 + Math.random() * 60, dir, t: 0, dropWX: rand(STAGE.x1 + 80, STAGE.x2 - 80), dropT: -1, owner: null });
 }
 function land(f, g, y) {
   if (f.vy > 7) { dust(f.x, y, 5); sfx.land(); }
@@ -2201,7 +2217,7 @@ function step() {
     const in1 = fighting ? (isOnline() ? remoteInput() : isCPU() ? cpuInput(F[1], F[0]) : readInput(1)) : NOINPUT;
     if (frame % 2) { stepFighter(F[0], in0, F[1]); stepFighter(F[1], in1, F[0]); }
     else { stepFighter(F[1], in1, F[0]); stepFighter(F[0], in0, F[1]); }
-    stepEnts(); if (scene === 'fight' && !gameOverT) { stepItems(); stepHazards(); if (XMAS) stepXfx(); } stepFx(); stepCamera();
+    stepEnts(); if (scene === 'fight' && !gameOverT) { stepItems(); if (XMAS) stepSleigh(); stepHazards(); if (XMAS) stepXfx(); } stepFx(); stepCamera();
     if (gameOverT > 0 && --gameOverT === 0) { scene = 'results'; onMatchEnd(); logMatch(); }
   }
   pressed.clear();
@@ -2497,6 +2513,7 @@ function guestStep() {
   const held = (a.left ? 1 : 0) | (a.right ? 2 : 0) | (a.up ? 4 : 0) | (a.down ? 8 : 0);
   const edges = (a.upP ? 1 : 0) | (a.downP ? 2 : 0) | (a.atk ? 4 : 0) | (a.fin ? 8 : 0);
   if (edges || held !== NET.lastHeld || frame % 10 === 0) { netSend({ t: 'in', b: held, e: edges }); NET.lastHeld = held; }
+  if (XMAS && scene === 'fight') stepXfx();   // Sternschnuppen/Böen/Glitzer laufen lokal
   stepFx(); stepCamera();
   for (const f of F) {
     const sp = Math.hypot(f.vx, f.vy);
@@ -3176,13 +3193,11 @@ function drawXmasDeco(T) {
   }
 }
 // Weihnachtszauber im Kampf: Schlitten mit Rentieren, Sternschnuppen, Schneeböen – rein optisch, kommt immer wieder
-const XFX = { sleigh: null, stars: [], glit: [], gust: 0, windOff: 0, nSleigh: 900, nStar: 420, nGust: 1300 };
-function resetXfx() { XFX.sleigh = null; XFX.stars = []; XFX.glit = []; XFX.gust = 0; XFX.nSleigh = 700 + (Math.random() * 400 | 0); XFX.nStar = 300 + (Math.random() * 300 | 0); XFX.nGust = 1100 + (Math.random() * 500 | 0); }
+const XFX = { stars: [], glit: [], gust: 0, windOff: 0, nStar: 420, nGust: 1300, heard: -1 };
+function resetXfx() { XFX.stars = []; XFX.glit = []; XFX.gust = 0; XFX.heard = -1; XFX.nStar = 300 + (Math.random() * 300 | 0); XFX.nGust = 1100 + (Math.random() * 500 | 0); }
 function stepXfx() {
-  if (--XFX.nSleigh <= 0) { const dir = Math.random() < 0.5 ? 1 : -1; XFX.sleigh = { x: dir > 0 ? -380 : W + 380, y: 105 + Math.random() * 60, dir, t: 0 }; XFX.nSleigh = 1500 + (Math.random() * 900 | 0); sfx.sleigh(); }
-  if (XFX.sleigh) { const sl = XFX.sleigh; sl.t++; sl.x += sl.dir * 4.2; sl.y += Math.sin(sl.t * 0.05) * 0.5;
-    if (sl.t % 2 === 0) XFX.glit.push({ x: sl.x - sl.dir * rand(30, 50), y: sl.y + rand(4, 16), vx: -sl.dir * rand(0.3, 1.2), vy: rand(0.3, 1.3), life: 70 });
-    if (sl.dir > 0 ? sl.x > W + 400 : sl.x < -400) XFX.sleigh = null; }
+  const sl = ents.find(e => e.type === 'sleigh');
+  if (sl && sl.t % 2 === 0) XFX.glit.push({ x: sl.x - sl.dir * rand(30, 50), y: sl.y + rand(4, 16), vx: -sl.dir * rand(0.3, 1.2), vy: rand(0.3, 1.3), life: 70 });
   if (--XFX.nStar <= 0) { XFX.nStar = 500 + (Math.random() * 500 | 0); const n = Math.random() < 0.3 ? 3 : 1; for (let k = 0; k < n; k++) XFX.stars.push({ x: rand(200, W + 100), y: rand(-40, 120) - k * 30, vx: -rand(11, 15), vy: rand(4, 6), t: -k * 10 }); sfx.star(); }
   for (const st of XFX.stars) { st.t++; if (st.t > 0) { st.x += st.vx; st.y += st.vy; } }
   XFX.stars = XFX.stars.filter(st => st.t < 60);
@@ -3197,7 +3212,12 @@ function drawXfxSky() {   // hinter der Bühne: Sternschnuppen und Schlitten (Bi
     c.strokeStyle = g; c.lineWidth = 3; c.lineCap = 'round'; c.beginPath(); c.moveTo(st.x, st.y); c.lineTo(st.x - st.vx * 9, st.y - st.vy * 9); c.stroke();
     c.shadowColor = '#fff6c0'; c.shadowBlur = 16; Cc(c, st.x, st.y, 3.5, '#ffffff'); c.restore(); }
   c.save(); c.fillStyle = '#fff3b0'; for (const g of XFX.glit) { c.globalAlpha = g.life / 70; const r = 1 + (g.life % 8 < 4 ? 1.5 : 0.5); c.fillRect(g.x - r, g.y - 0.6, r * 2, 1.2); c.fillRect(g.x - 0.6, g.y - r, 1.2, r * 2); } c.restore();
-  const sl = XFX.sleigh; if (!sl) return;
+  const sl = ents.find(e => e.type === 'sleigh'); if (!sl) return;
+  if (sl.id !== XFX.heard) { XFX.heard = sl.id; sfx.sleigh(); }
+  if (sl.dropT >= 0 && sl.t - sl.dropT < 70) {   // „HO HO HO!“ beim Abwurf
+    const k = sl.t - sl.dropT; c.save(); c.globalAlpha = Math.min(1, (70 - k) / 15); c.font = '900 30px Impact,"Arial Black",sans-serif'; c.textAlign = 'center';
+    c.lineWidth = 6; c.strokeStyle = '#7a1018'; c.strokeText('HO HO HO!', sl.x - sl.dir * 20, sl.y - 70 - k * 0.3); c.fillStyle = '#fff'; c.fillText('HO HO HO!', sl.x - sl.dir * 20, sl.y - 70 - k * 0.3); c.restore();
+  }
   c.save(); c.translate(sl.x, sl.y); c.scale(sl.dir * 1.1, 1.1);
   const T = sl.t, lw = (x, y, ph) => { const a = Math.sin(T * 0.35 + ph); c.strokeStyle = '#5a3a20'; c.lineWidth = 3; c.beginPath(); c.moveTo(x - 8, y + 6); c.lineTo(x - 14 + a * 6, y + 20); c.moveTo(x + 10, y + 6); c.lineTo(x + 16 - a * 6, y + 20); c.stroke(); };
   // Zügel
