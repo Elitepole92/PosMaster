@@ -1252,7 +1252,7 @@ const isCPU = () => settings.mode === 1 && !NET.role;
 // Patch = Fehlerbehebungen. Die oberste Zeile ist die aktuelle Version; das Update-Fenster zeigt nur die
 // Neuerungen der neuesten Version mit Spieler-Infos (reine Bugfix-Versionen bleiben stumm).
 const CHANGELOG = [
-  { v: '4.6.2', news: [] },   // Beta-Stand – jede Beta-Veröffentlichung zählt hier hoch, sonst lädt sich die App nicht neu
+  { v: '4.6.3', news: [] },   // Beta-Stand – jede Beta-Veröffentlichung zählt hier hoch, sonst lädt sich die App nicht neu
   { v: '4.5.0', chars: ['sfx'], news: [
     ['🧨', 'Neuer Kämpfer: der SFX Operator – Finisher „Falscher Kanal“'],
     ['🏕️', 'Neues Venue: Trailerpark am Waldrand'],
@@ -3175,11 +3175,47 @@ function drawXmasTitleBg(T) {   // Hauptmenü: Lichterkette oben, Bäume und Ges
     for (let k = 0; k < 3; k++) { const gx = bx - 50 + k * 36, gw = 30 + (k % 2) * 8, col = ['#d8322b', '#2a6ad0', '#2e9d4a'][k]; RR(c, gx, by - gw, gw, gw, 4, col); c.fillStyle = '#ffd23f'; c.fillRect(gx + gw / 2 - 3, by - gw, 6, gw); c.fillRect(gx, by - gw * 0.6, gw, 5); }
   }
 }
+
+// Schneehaube, die sich an die Oberkanten der Buchstaben schmiegt (einmal berechnet, dann gecacht)
+let SNOWCAP = null;
+function drawSnowCap(size, y) {
+  if (!SNOWCAP || SNOWCAP.size !== size) {
+    const cv = document.createElement('canvas'), g = cv.getContext('2d'), font = `900 ${size}px Impact,"Arial Black",sans-serif`;
+    g.font = font; const w = Math.ceil(g.measureText('BACKSTAGE BRAWL').width + size / 4), h = Math.ceil(size * 1.3), base = Math.round(size * 1.05);
+    cv.width = w; cv.height = h; g.font = font; g.textAlign = 'center'; g.lineWidth = size / 8; g.lineJoin = 'round'; g.strokeStyle = '#000'; g.fillStyle = '#000';
+    g.strokeText('BACKSTAGE BRAWL', w / 2, base); g.fillText('BACKSTAGE BRAWL', w / 2, base);
+    const px = g.getImageData(0, 0, w, h).data, tops = new Array(w).fill(-1);
+    for (let x = 0; x < w; x++) for (let yy = 0; yy < h; yy++) if (px[(yy * w + x) * 4 + 3] > 128) { tops[x] = yy; break; }
+    // nur auf (fast) waagerechten Kanten: Spalten, deren Nachbarn ähnlich hoch sind
+    const runs = []; let cur = null;
+    for (let x = 2; x < w - 2; x++) {
+      const t = tops[x], flat = t >= 0 && Math.abs(tops[x - 2] - t) < 4 && Math.abs(tops[x + 2] - t) < 4;
+      if (flat) { if (!cur) { cur = []; runs.push(cur); } cur.push([x, t]); } else cur = null;
+    }
+    const cap = new Path2D(), th = size * 0.11;
+    for (const r of runs) {
+      if (r.length < 6) continue;
+      const n = r.length; cap.moveTo(r[0][0] - 1, r[0][1] + 2);
+      r.forEach(([x, t], i) => { const edge = Math.sin(i / (n - 1) * PI); cap.lineTo(x, t - th * (0.35 + 0.65 * Math.pow(edge, 0.6)) - Math.sin(x * 0.35) * th * 0.12); });
+      cap.lineTo(r[n - 1][0] + 1, r[n - 1][1] + 2);
+      for (let i = n - 1; i >= 0; i--) cap.lineTo(r[i][0], r[i][1] + th * 0.28);
+      cap.closePath();
+      if (n > 30) for (let k = 1; k <= Math.floor(n / 40); k++) { const [x, t] = r[Math.floor(n * k / (Math.floor(n / 40) + 1))]; cap.moveTo(x - 4, t + th * 0.2); cap.quadraticCurveTo(x, t + th * 1.1, x + 4, t + th * 0.2); cap.closePath(); }   // kleine Tropfen
+    }
+    SNOWCAP = { size, cap, w, base };
+  }
+  const c = ctx, S = SNOWCAP; c.save(); c.translate(W / 2 - S.w / 2, y - S.base);
+  c.fillStyle = 'rgba(80,110,160,0.45)'; c.translate(0, 2); c.fill(S.cap); c.translate(0, -2);
+  c.fillStyle = '#f7fbff'; c.fill(S.cap);
+  c.globalAlpha = 0.9; c.fillStyle = '#ffffff'; for (let i = 0; i < 10; i++) { c.save(); c.translate((i * 137 + frame * 0.2) % S.w, 0); c.restore(); }
+  c.restore();
+}
 function drawXmasTitleFg(T) {   // Schnee auf dem Schriftzug und eine Mütze auf dem B
   const c = ctx, size = T ? 100 : 84, y = (T ? 116 : 128) + Math.sin(frame * 0.05) * 3;
   c.save(); c.font = `900 ${size}px Impact,"Arial Black",sans-serif`; const w = c.measureText('BACKSTAGE BRAWL').width, x0 = W / 2 - w / 2, top = y - size * 0.72;
+  c.restore(); drawSnowCap(size, y); c.save();
   c.restore();
-  c.save(); c.translate(x0 + size * 0.28, top - 4); c.rotate(-0.35); c.scale(size / 60, size / 60);
+  c.save(); c.translate(x0 + size * 0.55, top + size * 0.02); c.rotate(-0.3); c.scale(size / 60, size / 60);
   c.fillStyle = '#d8322b'; c.beginPath(); c.moveTo(-17, 2); c.quadraticCurveTo(-6, -30, -24, -34); c.lineTo(-20, -28); c.quadraticCurveTo(-2, -22, 17, 2); c.closePath(); c.fill();
   RR(c, -20, -4, 40, 10, 5, '#f4f4f0'); Cc(c, -24, -33, 6, '#f4f4f0'); c.restore();
 }
