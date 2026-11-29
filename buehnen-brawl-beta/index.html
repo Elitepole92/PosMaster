@@ -56,6 +56,7 @@ const STANDALONE = matchMedia('(display-mode: standalone)').matches || matchMedi
 // Beta-Version: gleiche Datei im Ordner „buehnen-brawl-beta“ – eigene Bestenliste, eigene Online-Räume,
 // Statistik als Beta markiert, keine Push-Abfrage, deutliches BETA-Schild.
 const BETA = /-beta\//.test(location.pathname) || QS.has('beta');
+const XMAS = BETA || QS.has('xmas') || new Date().getMonth() === 11;   // Weihnachtsspecial: Schnee, Mützen, Geschenke, Schneebälle
 if (BETA) { document.title = 'Brawl Beta'; const m = document.querySelector('meta[name="apple-mobile-web-app-title"]'); if (m) m.content = 'Brawl Beta'; }
 const isPortrait = () => TOUCH && innerHeight > innerWidth;
 
@@ -248,6 +249,7 @@ function musicStep(i, t) {   // Lobby: dynamisch, 122 BPM, 16tel-Raster – Four
   if (st % 4 === 0) { fOsc('sine', 140, t, 0.22, 0.45, 700, 0.003, false, 48); mNoise(t, 0.015, 0.08, 3500, 'highpass'); }   // Kick
   if (st === 4 || st === 12) { mNoise(t, 0.14, 0.1, 1500, 'bandpass'); mNoise(t + 0.012, 0.1, 0.06, 2200, 'bandpass'); }   // Clap
   if (st % 4 === 2) mNoise(t, 0.09, 0.035, 8000, 'highpass');   // Offbeat-Hat
+  if (XMAS && st % 2 === 0) { mNoise(t, 0.07, st % 4 === 0 ? 0.05 : 0.03, 9500, 'bandpass'); mNoise(t + 0.03, 0.05, 0.025, 7200, 'bandpass'); }   // Schlittenglöckchen
   else if (st % 2 === 1) mNoise(t, 0.025, 0.015, 9500, 'highpass');
   if (bar === 3 && st >= 12) mNoise(t, 0.08, 0.04 + (st - 12) * 0.02, 1800, 'bandpass');   // Snare-Fill
   if (st % 2 === 0) fOsc('sawtooth', st % 4 === 2 ? ch.b * 2 : ch.b, t, 0.13, 0.12, 650, 0.004, true);   // Oktav-Bass
@@ -1173,8 +1175,10 @@ const DRILL_SMALL = { dmg: 2, kb: 0.8, scale: 0, ang: 20, meter: 0 }, STROBE_SMA
 const GADGETS = {
   coffee: { name: 'TEMPO', col: '#7ad15a' },    // Doppelpfeil: schneller
   gaffa: { name: 'SCHILD', col: '#5bc8ff' },    // Schild: weniger Schaden und Rückstoß
-  energy: { name: 'ENERGY', col: '#ffd23f' }    // Blitz: stärkere Schläge
+  energy: { name: 'ENERGY', col: '#ffd23f' },   // Blitz: stärkere Schläge
+  snow: { name: 'SCHNEEBALL', col: '#bfe8ff' }   // nur zu Weihnachten: die nächsten 3 Schläge werfen Schneebälle, Treffer friert ein
 };
+const SNOWBALL = { dmg: 5, kb: 3.2, scale: 0.03, ang: 35, meter: 4 };
 const BOOST_T = 540;
 // Schauplatz-Spezialitäten: Pyro (Mainstage) und Wildwechsel (Trailerpark am Waldrand) – angekündigt, man kann ausweichen
 let hazT = 720;
@@ -1187,6 +1191,10 @@ function stepHazards() {
     const dir = Math.random() < 0.5 ? 1 : -1;
     ents.push({ type: 'boar', dir, x: dir > 0 ? STAGE.x1 - 260 : STAGE.x2 + 260, y: STAGE.top, wait: 75, t: 0, hits: [] });
     popText(PLATS[1].x2 + 20, PLATS[1].y - 130, 'ACHTUNG, WILDSCHWEIN!', '#ffcf70', 26, 80); sfx.drop();
+  } else if (ARENA === 'dock') {   // Glatteis: zwei glatte Flächen, auf denen man rutscht
+    const a = rand(STAGE.x1 + 130, 560), b = rand(720, STAGE.x2 - 130);
+    for (const x of [a, b]) ents.push({ type: 'ice', x, w: rand(170, 250), t: 0 });
+    popText(640, STAGE.top - 250, 'GLATTEIS!', '#bfe8ff', 34, 80); sfx.shieldBreak();
   } else {
     const xs = [rand(STAGE.x1 + 80, 600), rand(680, STAGE.x2 - 80)];
     for (const x of xs) ents.push({ type: 'pyro', x, t: 0, hits: [] });
@@ -1221,7 +1229,7 @@ const FORK_BOX = { x: -64, y: -62, w: 160, h: 62 };
 /* ---------------- Spielzustand ---------------- */
 const settings = { stocks: 3, mode: 1, diff: 1, mute: false, items: true, arena: 0 };
 // Schauplätze (gleiche Plattform-Positionen, nur andere Optik – Balance bleibt gleich). arena-Einstellung: 0, 1 … oder ARENAS.length = Zufall
-const ARENAS = [{ id: 'main', name: 'MAINSTAGE' }, { id: 'camper', name: 'TRAILERPARK AM WALDRAND' }];
+const ARENAS = [{ id: 'main', name: 'MAINSTAGE' }, { id: 'camper', name: 'TRAILERPARK AM WALDRAND' }, { id: 'dock', name: 'LADEHOF BEI MINUS 4 GRAD' }];
 let ARENA = 'main';
 const CAMP_GROUND = [{ x1: -2000, x2: STAGE.x1 - 240, y: STAGE.top, solid: true }, { x1: STAGE.x2 + 240, x2: 3000, y: STAGE.top, solid: true }];   // hinter den Gräben
 const arenaLabel = i => i >= ARENAS.length ? 'ZUFALL' : ARENAS[i].name;
@@ -1601,13 +1609,25 @@ function stepEnts() {
         if (e.y > BLAST.y2) e.dead = true;
       } else if (e.t > 600) e.dead = true;
       for (const f of F) if (!f.dead && f.plat <= 0 && overlap({ x: e.x - 20, y: e.y - 40, w: 40, h: 40 }, hurtbox(f))) {
-        const g = GADGETS[e.kind]; e.dead = true; f.boost = { kind: e.kind, t: BOOST_T };
+        const g = GADGETS[e.kind]; e.dead = true; f.boost = { kind: e.kind, t: BOOST_T, n: e.kind === 'snow' ? 3 : 0 };
         sfx.pickup(); sparks(e.x, e.y - 20, g.col, 16);
         break;
       }
       continue;
     }
     if (e.type === 'boar' || e.type === 'pyro') { e.t--; stepHazardEnt(e); continue; }
+    if (e.type === 'ice') { if (e.t > 640) e.dead = true; continue; }
+    if (e.type === 'snowball') {
+      e.x += e.vx; e.vy += 0.22; e.y += e.vy;
+      for (const o of F) if (o !== e.owner && hittable(o) && overlap({ x: e.x - 12, y: e.y - 12, w: 24, h: 24 }, hurtbox(o))) {
+        e.dead = true; applyHit(e.owner || HAZ_SRC, o, SNOWBALL, Math.sign(e.vx) || 1, e.x, e.y);
+        o.broken = Math.max(o.broken, 48); o.frozen = 48; popText(o.x, o.y - o.def.h - 22, 'EINGEFROREN!', '#bfe8ff', 26, 40); sfx.shieldBreak();
+        for (let k = 0; k < 10; k++) parts.push({ x: e.x, y: e.y, vx: rand(-4, 4), vy: rand(-5, 1), life: 22, max: 22, col: '#ffffff', size: 3, g: 0.25, kind: 'spark' });
+        break;
+      }
+      if (!e.dead && ((e.y >= STAGE.top && e.x > STAGE.x1 && e.x < STAGE.x2) || e.y > BLAST.y2)) { e.dead = true; dust(e.x, Math.min(e.y, STAGE.top), 4, 'rgba(240,248,255,'); }
+      continue;
+    }
     if (e.type === 'bolt') { if (e.t > 22) e.dead = true; continue; }
     if (e.type === 'trojan') {
       const owner = e.owner, o = F[1 - owner.idx];
@@ -1692,7 +1712,7 @@ function stepItems() {
   if (!settings.items || ents.some(e => e.type === 'gadget')) return;
   if (--itemT > 0) return;
   itemT = Math.floor(rand(720, 1200));
-  ents.push({ type: 'gadget', kind: pick(Object.keys(GADGETS)), x: rand(STAGE.x1 + 60, STAGE.x2 - 60), y: Math.min(cam.y - H / 2 / cam.z - 40, 40), landed: false, t: 0, owner: null });
+  ents.push({ type: 'gadget', kind: pick(Object.keys(GADGETS).filter(k => k !== 'snow' || XMAS).concat(XMAS ? ['snow'] : [])), x: rand(STAGE.x1 + 60, STAGE.x2 - 60), y: Math.min(cam.y - H / 2 / cam.z - 40, 40), landed: false, t: 0, owner: null });
   sfx.drop();
 }
 function land(f, g, y) {
@@ -1728,7 +1748,8 @@ function control(f, inp, o) {
   if (f.shielding) f.vx *= 0.7;
   else {
     const bm = f.boost && f.boost.kind === 'coffee' ? 1.35 : 1;
-    if (f.onGround) { f.vx += (dir * d.speed * bm - f.vx) * 0.3; if (dir) f.facing = dir; }
+    const onIce = ARENA === 'dock' && onMain && ents.some(e => e.type === 'ice' && e.t > 30 && e.t < 600 && Math.abs(f.x - e.x) < e.w / 2);
+    if (f.onGround) { f.vx += (dir * d.speed * bm - f.vx) * (onIce ? 0.035 : 0.3); if (dir) f.facing = dir; }
     else {
       if (dir) { f.facing = dir; if (Math.abs(f.vx) < d.airSpeed * bm || Math.sign(f.vx) !== dir) f.vx += dir * d.airAcc * bm; }
       if (Math.abs(f.vx) > d.airSpeed * bm) f.vx *= 0.94;
@@ -1800,13 +1821,13 @@ function stepFighter(f, inp, o) {
     if (sp > 12 && f.t % 2 === 0) parts.push({ x: f.x, y: f.y - f.def.h / 2, vx: 0, vy: 0, life: 22, max: 22, col: 'rgba(255,255,255,', size: 7 + sp * 0.3, g: 0, kind: 'smoke' });
     if (f.hitstun === 0) { f.rot = 0; f.tumble = 0; }
   } else if (f.broken > 0) {
-    f.broken--; f.vx *= 0.8;
-    if (f.t % 10 === 0) popText(f.x + rand(-15, 15), f.y - f.def.h - 6, '★', '#ffe14a', 18, 20);
+    f.broken--; f.vx *= 0.8; if (f.frozen > 0) f.frozen--;
+    if (f.t % 10 === 0 && !(f.frozen > 0)) popText(f.x + rand(-15, 15), f.y - f.def.h - 6, '★', '#ffe14a', 18, 20);
   } else if (f.fin) {
     stepFinisher(f, inp, o);
   } else if (f.atk) {
     const m = f.atk; f.atkT++;
-    if (f.atkT === m.s) { if (m.lunge) f.vx = f.facing * m.lunge; sfx.swing(); }
+    if (f.atkT === m.s) { if (m.lunge) f.vx = f.facing * m.lunge; sfx.swing(); if (f.boost && f.boost.kind === 'snow') throwSnowball(f); }
     const active = f.atkT >= m.s && f.atkT < m.s + m.a;
     if (f.onGround) f.vx *= active && m.lunge ? 0.9 : 0.82; else f.vx *= 0.985;
     if (active && !f.hitDone && hittable(o)) {
@@ -2381,7 +2402,7 @@ function snapshot() {
     f: F.map(f => [r1(f.x), r1(f.y), r2(f.vx), r2(f.vy), f.facing, f.damage, f.stocks, Math.round(f.meter), f.atk ? f.atkT : -1, f.hitstun, r2(f.rot),
       f.fin ? [f.fin.type, f.fin.t, f.fin.dir, r2(f.fin.spin), r2(f.fin.fork), r1(f.fin.tx || 0), r1(f.fin.ty || 0), f.fin.lt === undefined ? -1 : f.fin.lt] : 0, f.shielding ? 1 : 0, f.shieldCD, f.invuln, f.plat, f.dead ? 1 : 0,
       f.flash, f.squash, f.cough, f.zapped, f.broken, f.onGround ? 1 : 0, f.dmgShake, f.quote ? [f.quote.text, f.quote.t] : 0, f.t,
-      [f.stats.dealt, f.stats.kos, f.stats.fins, f.stats.hits], f.boost ? [f.boost.kind, f.boost.t] : 0]),
+      [f.stats.dealt, f.stats.kos, f.stats.fins, f.stats.hits], f.boost ? [f.boost.kind, f.boost.t] : 0, f.frozen | 0]),
     e: ents.map(e => { const o = Object.assign({}, e); o.owner = e.owner ? e.owner.idx : -1; return o; }),
     k: koFx.map(k => [r1(k.x), r1(k.y), k.t, r2(k.ang), k.col]),
     ev: netEv
@@ -2405,7 +2426,7 @@ function applySnap(m) {
     f.quote = a[24] ? { text: a[24][0], t: a[24][1] } : null; f.t = a[25];
     if (a[24] && a[24][1] >= 124 && !(focusCam && focusCam.f === f && focusCam.t > 0)) focusCam = { f, t: 105 };
     [f.stats.dealt, f.stats.kos, f.stats.fins, f.stats.hits] = a[26];
-    f.boost = a[27] ? { kind: a[27][0], t: a[27][1] } : null;
+    f.boost = a[27] ? { kind: a[27][0], t: a[27][1] } : null; f.frozen = a[28] | 0;
   });
   ents = m.e.map(e => Object.assign(e, { owner: e.owner >= 0 ? F[e.owner] : null }));
   koFx = m.k.map(k => ({ x: k[0], y: k[1], t: k[2], ang: k[3], col: k[4] }));
@@ -2886,8 +2907,9 @@ function drawFighter(f) {
   c.save(); c.scale(f.facing, 1);
   if (f.squash > 0) { const k = Math.min(1, f.squash / 20); c.translate(0, -d.h / 2); c.scale(1 + 0.45 * k, 1 - 0.6 * k); c.translate(0, d.h / 2); }
   if (f.fin && f.fin.type === 'forklift') drawForklift(c, f);
-  else d.draw(c, f);
+  else { d.draw(c, f); if (XMAS) drawHat(c, f); }
   c.restore();
+  if (f.frozen > 0) { c.save(); c.globalAlpha = 0.55; RR(c, -d.w / 2 - 12, -d.h - 10, d.w + 24, d.h + 14, 8, '#bfe8ff'); c.globalAlpha = 0.9; c.strokeStyle = '#ffffff'; c.lineWidth = 3; c.strokeRect(-d.w / 2 - 8, -d.h - 6, d.w + 16, d.h + 6); Ln(c, -d.w / 2, -d.h + 8, -d.w / 2 + 18, -d.h + 30, '#fff', 2); c.restore(); }
   c.filter = 'none'; c.globalAlpha = 1;
   if (f.zapped > 0) {
     c.strokeStyle = (frame >> 1) % 2 ? '#bfe8ff' : '#5cc8ff'; c.lineWidth = 2;
@@ -2961,6 +2983,7 @@ function speech(c, x, y, text) {
 function drawBackground(T, noLed) {
   const c = ctx;
   if (!noLed && ARENA === 'camper') { drawCamperBg(T); return; }
+  if (!noLed && ARENA === 'dock') { drawDockBg(T); return; }
   const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#0a0718'); g.addColorStop(0.55, '#170d2e'); g.addColorStop(1, '#06040d');
   c.fillStyle = g; c.fillRect(0, 0, W, H);
   const px = (cam.x - 640) * 0.12, py = (cam.y - 400) * 0.08;
@@ -3030,6 +3053,7 @@ function drawTruss(c, x1, y, x2, h, col = '#b9c0c9') {
 }
 function drawStage(T) {
   if (ARENA === 'camper') { drawCamperStage(T); return; }
+  if (ARENA === 'dock') { drawDockStage(T); return; }
   const c = ctx, S = STAGE, w = S.x2 - S.x1;
   const ug = c.createLinearGradient(0, S.bottom, 0, S.bottom + 220);
   ug.addColorStop(0, '#1d1d25'); ug.addColorStop(1, 'rgba(20,20,28,0)');
@@ -3052,6 +3076,131 @@ function drawStage(T) {
     }
   }
   c.textAlign = 'left';
+}
+/* ---- Weihnachtsspecial: Schneebälle, Geschenke, Mützen, Schnee, Deko ---- */
+function throwSnowball(f) {
+  ents.push({ type: 'snowball', x: f.x + f.facing * 34, y: f.y - f.def.h * 0.62, vx: f.facing * 11.5, vy: -3.2, owner: f, t: 0 });
+  if (--f.boost.n <= 0) f.boost = null;
+}
+function drawPresent(c, x, y, kind, t) {   // Geschenkbox mit Schleife, Farbe je nach Power-up
+  const col = { coffee: '#2e9d4a', gaffa: '#2a6ad0', energy: '#d8322b', snow: '#e8eef5' }[kind] || '#d8322b', rib = kind === 'snow' ? '#d8322b' : '#ffd23f';
+  const bob = t ? Math.sin(t * 0.12) * 2 : 0;
+  c.save(); c.translate(x, y - 2 + bob);
+  RR(c, -22, -40, 44, 40, 5, col); c.fillStyle = 'rgba(0,0,0,0.15)'; c.fillRect(-22, -14, 44, 14);
+  RR(c, -25, -46, 50, 10, 3, col); c.fillStyle = 'rgba(255,255,255,0.18)'; c.fillRect(-25, -46, 50, 3);
+  c.fillStyle = rib; c.fillRect(-4, -46, 8, 46); c.fillRect(-25, -42, 50, 4);
+  for (const s of [-1, 1]) { c.beginPath(); c.ellipse(s * 9, -51, 10, 6, s * 0.5, 0, TAU); c.fill(); }
+  Cc(c, 0, -49, 4, rib);
+  c.restore();
+  if (t) drawGadget(c, kind, x, y - 70 + Math.sin(t * 0.1) * 3, 0.9);   // gelandet: Symbol schwebt drüber, damit man sieht, was drin ist
+}
+// Weihnachtsmütze – Kopfposition je Figur (x, y relativ zu den Füßen, Neigung, Größe)
+const HATS = { hamster: [8, -63, -0.25, 1.0], hm: [19, -104, -0.15, 0.88], cemil: [3, -84, -0.1, 0.78], rigger: [7, -121, -0.1, 0.9], gerch: [5, -108, -0.1, 0.88],
+  caterer: [3, -95, -0.12, 0.82], pm: [1, -110, -0.12, 0.82], mb: [6, -115, -0.1, 0.92], op: [4, -122, -0.1, 0.88], it: [12, -120, -0.12, 0.88], sfx: [6, -116, -0.1, 0.88] };
+function drawHat(c, f) {
+  const h = HATS[f.def.id] || [6, -f.def.h - 4, -0.12, 0.9], [x, y, rot, s] = h, sw = Math.sin((f.t || 0) * 0.15) * 0.08;
+  c.save(); c.translate(x, y); c.rotate(rot); c.scale(s, s);
+  c.fillStyle = '#d8322b'; c.beginPath(); c.moveTo(-17, 2); c.quadraticCurveTo(-8, -26, 6 + sw * 30, -30); c.quadraticCurveTo(-14 + sw * 20, -38, -26 + sw * 30, -30); c.quadraticCurveTo(-10, -16, 17, 2); c.closePath();
+  c.fillStyle = '#d8322b'; c.beginPath(); c.moveTo(-17, 2); c.quadraticCurveTo(-6, -30, -24 + sw * 30, -34); c.lineTo(-20 + sw * 30, -28); c.quadraticCurveTo(-2, -22, 17, 2); c.closePath(); c.fill();
+  c.fillStyle = 'rgba(0,0,0,0.15)'; c.beginPath(); c.moveTo(4, 0); c.quadraticCurveTo(0, -14, -14 + sw * 20, -26); c.lineTo(-10 + sw * 20, -22); c.quadraticCurveTo(6, -10, 15, 0); c.closePath(); c.fill();
+  RR(c, -20, -4, 40, 10, 5, '#f4f4f0'); Cc(c, -24 + sw * 30, -33, 6, '#f4f4f0');
+  c.restore();
+}
+// fallender Schnee (Bildschirm-Ebene, über dem Hintergrund)
+function drawSnow(T) {
+  const c = ctx; c.save(); c.fillStyle = '#ffffff';
+  for (let i = 0; i < 110; i++) {
+    const sp = 0.6 + (i % 5) * 0.25, x = ((i * 397 + Math.sin(T * 0.01 + i) * 40 + T * 0.3 * ((i % 3) - 1)) % W + W) % W, y = ((i * 173 + T * sp) % (H + 20)) - 10;
+    c.globalAlpha = 0.35 + (i % 4) * 0.15; c.beginPath(); c.arc(x, y, 1.2 + (i % 4) * 0.7, 0, TAU); c.fill();
+  }
+  c.restore();
+}
+// Deko in allen Arenen: Schneehauben auf Plattformen und Bühnenkante, Lichterkette an den Traversen
+function drawXmasDeco(T) {
+  const c = ctx, S = STAGE;
+  const cap = (x1, x2, y) => { c.fillStyle = '#f4f8ff'; c.beginPath(); c.moveTo(x1 - 4, y + 2); for (let x = x1; x <= x2; x += 16) c.quadraticCurveTo(x + 8, y - 7 - ((x * 7) % 5), x + 16, y - 1); c.lineTo(x2 + 4, y + 2); c.closePath(); c.fill(); c.fillStyle = 'rgba(160,200,235,0.5)'; c.fillRect(x1, y, x2 - x1, 2); };
+  for (const p of PLATS) cap(p.x1 + 4, p.x2 - 4, p.y);
+  if (ARENA !== 'camper') cap(S.x1 + 6, S.x2 - 6, S.top);
+  const cols = ['#ff3b3b', '#ffd23f', '#3bd16a', '#3ba8ff', '#ff7ae0'];
+  for (const p of PLATS) {   // Lichterkette in Bögen unter der Plattform
+    c.strokeStyle = '#1d3a1d'; c.lineWidth = 1.5; c.beginPath();
+    for (let x = p.x1 + 6, k = 0; x < p.x2 - 6; x += 30, k++) { c.moveTo(x, p.y + 4); c.quadraticCurveTo(x + 15, p.y + 18, x + 30, p.y + 4); }
+    c.stroke();
+    for (let x = p.x1 + 21, k = 0; x < p.x2 - 6; x += 30, k++) { const on = ((T >> 4) + k) % 3 !== 0; c.save(); if (on) { c.shadowColor = cols[k % 5]; c.shadowBlur = 10; } Cc(c, x, p.y + 12, 3.5, on ? cols[k % 5] : '#444'); c.restore(); }
+  }
+}
+/* ---- Schauplatz „Ladehof bei Minus 4 Grad“: Lagerhalle bei Nacht, Rolltore, LKW, Natriumlampen, Weihnachtsbaum ---- */
+function drawDockBg(T) {
+  const c = ctx, px = (cam.x - 640) * 0.12, py = (cam.y - 400) * 0.06;
+  const sky = c.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, '#070b1c'); sky.addColorStop(0.5, '#16213f'); sky.addColorStop(1, '#2b3550');
+  c.fillStyle = sky; c.fillRect(0, 0, W, H);
+  c.fillStyle = '#fff'; for (let i = 0; i < 50; i++) { c.globalAlpha = 0.25 + 0.25 * Math.sin(T * 0.03 + i); c.fillRect((i * 263 + 50) % W - px * 0.2, (i * 97) % 160, 2, 2); } c.globalAlpha = 1;
+  // Halle mit Wellblech, Schnee auf dem Dach
+  const hx = -80 - px, hy = 170 - py, hw = W + 160, hh = 440;
+  c.fillStyle = '#3e4452'; c.fillRect(hx, hy, hw, hh);
+  c.strokeStyle = 'rgba(255,255,255,0.05)'; c.lineWidth = 2; for (let x = hx; x < hx + hw; x += 14) { c.beginPath(); c.moveTo(x, hy); c.lineTo(x, hy + hh); c.stroke(); }
+  c.fillStyle = '#2a2f3a'; c.fillRect(hx, hy - 16, hw, 18);
+  c.fillStyle = '#eef4ff'; c.beginPath(); c.moveTo(hx, hy - 16); for (let x = hx; x < hx + hw; x += 40) c.quadraticCurveTo(x + 20, hy - 30 - (x % 7), x + 40, hy - 16); c.lineTo(hx + hw, hy - 10); c.lineTo(hx, hy - 10); c.closePath(); c.fill();
+  // Rolltore (mittleres offen, warm beleuchtet)
+  for (let i = 0; i < 3; i++) {
+    const dx = 120 + i * 380 - px, dy = hy + 120, dw = 270, dh = 300;
+    c.fillStyle = '#1e222a'; c.fillRect(dx - 10, dy - 10, dw + 20, dh + 10);
+    if (i === 1) {
+      const lg = c.createLinearGradient(0, dy, 0, dy + dh); lg.addColorStop(0, '#ffd99a'); lg.addColorStop(1, '#c87a35'); c.fillStyle = lg; c.fillRect(dx, dy, dw, dh);
+      c.fillStyle = 'rgba(60,40,25,0.55)'; for (let k = 0; k < 3; k++) { c.fillRect(dx + 20 + k * 85, dy + 60, 60, 180); c.fillRect(dx + 14 + k * 85, dy + 110, 72, 6); c.fillRect(dx + 14 + k * 85, dy + 170, 72, 6); }   // Regale drinnen
+      c.fillStyle = '#9aa0a8'; c.fillRect(dx, dy, dw, 46); c.strokeStyle = 'rgba(0,0,0,0.25)'; for (let y = dy + 8; y < dy + 46; y += 9) { c.beginPath(); c.moveTo(dx, y); c.lineTo(dx + dw, y); c.stroke(); }
+    } else { c.fillStyle = '#8a9099'; c.fillRect(dx, dy, dw, dh); c.strokeStyle = 'rgba(0,0,0,0.22)'; c.lineWidth = 2; for (let y = dy + 8; y < dy + dh; y += 12) { c.beginPath(); c.moveTo(dx, y); c.lineTo(dx + dw, y); c.stroke(); } }
+    c.fillStyle = '#f2c018'; c.fillRect(dx - 10, dy - 22, dw + 20, 10); c.fillStyle = '#1a1a1a'; for (let x = dx - 10; x < dx + dw + 10; x += 20) c.fillRect(x, dy - 22, 10, 10);
+    c.fillStyle = '#fff'; c.font = '900 20px Impact,"Arial Black",sans-serif'; c.textAlign = 'center'; c.fillText('TOR ' + (i + 3), dx + dw / 2, dy - 30);
+    // Natriumlampe
+    const lx = dx + dw / 2, ly = dy - 70; RR(c, lx - 22, ly, 44, 12, 4, '#2a2a2a');
+    c.save(); c.globalCompositeOperation = 'lighter'; const cg = c.createRadialGradient(lx, ly + 10, 4, lx, ly + 10, 170); cg.addColorStop(0, 'rgba(255,170,70,0.55)'); cg.addColorStop(1, 'rgba(255,140,40,0)'); c.fillStyle = cg; c.beginPath(); c.arc(lx, ly + 10, 170, 0, TAU); c.fill(); c.restore();
+  }
+  // Thermometer-Anzeige
+  const tx = 1050 - px, ty = hy + 6; RR(c, tx, ty, 150, 56, 8, '#121418'); c.save(); c.shadowColor = '#ff3b2b'; c.shadowBlur = 12; c.fillStyle = '#ff4a35'; c.font = '900 38px ui-monospace,Menlo,monospace'; c.textAlign = 'center'; c.fillText('−4 °C', tx + 75, ty + 41); c.restore();
+  c.fillStyle = '#d9dee6'; c.font = '900 26px Impact,"Arial Black",sans-serif'; c.textAlign = 'left'; c.fillText('LADEHOF 3 · WARENEINGANG', 60 - px, hy + 52);
+  // LKW-Auflieger links
+  const lx2 = -60 - px * 1.3, ly2 = 300 - py; RR(c, lx2, ly2, 330, 190, 6, '#e8e8ea'); c.fillStyle = '#8e44ff'; c.fillRect(lx2, ly2 + 120, 330, 14); c.fillStyle = '#3a2a6a'; c.font = '900 30px Impact,"Arial Black",sans-serif'; c.fillText('BACKSTAGE LOGISTIK', lx2 + 20, ly2 + 60);
+  c.fillStyle = '#eef4ff'; c.fillRect(lx2, ly2 - 8, 330, 10);
+  for (const wx of [lx2 + 200, lx2 + 260]) { Cc(c, wx, ly2 + 205, 24, '#151515'); Cc(c, wx, ly2 + 205, 10, '#666'); }
+  // Boden: verschneiter Asphalt
+  const g = c.createLinearGradient(0, 580, 0, H); g.addColorStop(0, '#5a6274'); g.addColorStop(1, '#2a2f3a'); c.fillStyle = g; c.fillRect(0, 600 - py, W, H);
+  c.fillStyle = 'rgba(240,246,255,0.8)'; for (let i = 0; i < 9; i++) { const x = (i * 157 - px * 1.5) % (W + 100); c.beginPath(); c.ellipse(x, 606 - py, 50 + (i % 3) * 20, 10, 0, 0, TAU); c.fill(); }
+  // Weihnachtsbaum rechts
+  if (XMAS) {
+    const bx = 1180 - px * 1.2, by = 600 - py;
+    c.fillStyle = '#4a2f1a'; c.fillRect(bx - 8, by - 30, 16, 30);
+    for (let k = 0; k < 4; k++) { c.fillStyle = k % 2 ? '#1f6a34' : '#185a2c'; c.beginPath(); c.moveTo(bx, by - 230 + k * 45); c.lineTo(bx - 40 - k * 18, by - 120 + k * 30); c.lineTo(bx + 40 + k * 18, by - 120 + k * 30); c.closePath(); c.fill(); }
+    const cols = ['#ff3b3b', '#ffd23f', '#3ba8ff', '#ff7ae0'];
+    for (let i = 0; i < 18; i++) { const yy = by - 200 + (i % 6) * 26, xx = bx + Math.sin(i * 2.3) * (20 + (i % 6) * 12), on = ((T >> 3) + i) % 4 !== 0; c.save(); if (on) { c.shadowColor = cols[i % 4]; c.shadowBlur = 12; } Cc(c, xx, yy, 3.5, on ? cols[i % 4] : '#333'); c.restore(); }
+    c.save(); c.shadowColor = '#ffd23f'; c.shadowBlur = 18; c.fillStyle = '#ffd23f'; c.beginPath(); for (let i = 0; i < 10; i++) { const a = -PI / 2 + i * PI / 5, r = i % 2 ? 6 : 15; c.lineTo(bx + Math.cos(a) * r, by - 236 + Math.sin(a) * r); } c.closePath(); c.fill(); c.restore();
+  }
+}
+function drawDockStage(T) {
+  const c = ctx, S = STAGE, w = S.x2 - S.x1;
+  // Laderampe aus Beton, gelb-schwarze Kante, Abgrund dahinter
+  const ug = c.createLinearGradient(0, S.bottom, 0, S.bottom + 220); ug.addColorStop(0, '#20242c'); ug.addColorStop(1, 'rgba(20,24,30,0)');
+  c.fillStyle = ug; c.fillRect(S.x1 + 20, S.bottom, w - 40, 220);
+  RR(c, S.x1, S.top, w, S.bottom - S.top + 30, 4, '#6c717b'); c.fillStyle = 'rgba(0,0,0,0.18)'; for (let x = S.x1 + 80; x < S.x2; x += 160) c.fillRect(x, S.top + 4, 3, S.bottom - S.top + 26);
+  c.fillStyle = '#f2c018'; c.fillRect(S.x1, S.top, w, 8); c.fillStyle = '#1a1a1a'; for (let x = S.x1; x < S.x2; x += 24) c.fillRect(x, S.top, 12, 8);
+  for (const bx of [S.x1 + 40, S.x2 - 64]) RR(c, bx, S.top + 18, 24, 46, 4, '#151515');   // Rammpuffer
+  // links: Schwerlastregal (Plattform = oberer Boden), unten Paletten mit Geschenken
+  const L = PLATS[0];
+  for (const x of [L.x1 + 6, L.x2 - 20]) RR(c, x, L.y, 14, S.top - L.y, 2, '#2456a8');
+  RR(c, L.x1, L.y, L.x2 - L.x1, 14, 2, '#f07a12'); RR(c, L.x1, L.y + 62, L.x2 - L.x1, 10, 2, '#f07a12');
+  for (let k = 0; k < 3; k++) { const bx = L.x1 + 22 + k * 56; RR(c, bx, L.y + 26, 46, 36, 4, ['#c49a62', '#b48a58', '#a87d4e'][k]); c.fillStyle = 'rgba(255,255,255,0.35)'; c.fillRect(bx + 18, L.y + 26, 10, 36); }
+  RR(c, L.x1 + 20, S.top - 18, L.x2 - L.x1 - 40, 18, 2, '#b88a52');
+  if (XMAS) for (let k = 0; k < 4; k++) { const bx = L.x1 + 34 + k * 38, col = ['#d8322b', '#2e9d4a', '#2a6ad0', '#ffd23f'][k]; RR(c, bx, S.top - 46, 30, 28, 3, col); c.fillStyle = k === 3 ? '#d8322b' : '#ffd23f'; c.fillRect(bx + 12, S.top - 46, 6, 28); c.fillRect(bx, S.top - 36, 30, 5); }
+  // rechts: Gabelstapler mit hochgefahrener Palette (Plattform = Palette auf den Gabeln)
+  const P = PLATS[1], fx = P.x2 + 10;
+  RR(c, fx - 10, P.y - 60, 12, S.top - P.y + 60, 2, '#2a2c31'); RR(c, fx + 4, P.y - 60, 12, S.top - P.y + 60, 2, '#2a2c31');   // Hubmast
+  RR(c, P.x1, P.y + 10, P.x2 - P.x1 + 10, 8, 2, '#2a2c31');   // Gabeln
+  RR(c, P.x1 + 4, P.y, P.x2 - P.x1 - 8, 12, 2, '#b88a52'); c.fillStyle = 'rgba(0,0,0,0.25)'; for (let x = P.x1 + 14; x < P.x2 - 8; x += 26) c.fillRect(x, P.y + 2, 4, 10);
+  RR(c, fx + 18, S.top - 70, 96, 56, 10, '#f2a20c'); RR(c, fx + 80, S.top - 92, 40, 80, 8, '#3a3d44');
+  Ln(c, fx + 24, S.top - 70, fx + 30, S.top - 150, '#1a1a1a', 4); Ln(c, fx + 106, S.top - 92, fx + 104, S.top - 150, '#1a1a1a', 4); Ln(c, fx + 24, S.top - 150, fx + 106, S.top - 150, '#1a1a1a', 5);
+  for (const wx of [fx + 38, fx + 98]) { Cc(c, wx, S.top - 10, 14, '#111'); Cc(c, wx, S.top - 10, 6, '#f2a20c'); }
+  const on = (T >> 3) % 2; c.save(); if (on) { c.shadowColor = '#ffaa1a'; c.shadowBlur = 16; } Cc(c, fx + 66, S.top - 156, 6, on ? '#ffbf3a' : '#7a5a1a'); c.restore();
+  c.fillStyle = 'rgba(255,255,255,0.14)'; c.font = 'bold 22px Impact,"Arial Black",sans-serif'; c.textAlign = 'center'; c.fillText('LADERAMPE 3', (S.x1 + S.x2) / 2, S.top + 58); c.textAlign = 'left';
 }
 /* ---- Schauplatz „Trailerpark am Waldrand“: Waldrand in der Dämmerung, rostiges Wohnmobil, Hochsitz, Gogo im Campingstuhl ---- */
 function drawCamperBg(T) {
@@ -3249,6 +3398,7 @@ function drawGadget(c, kind, x, y, s = 1) {   // einfache Symbole: Doppelpfeil, 
   c.fillStyle = '#1a1024'; c.beginPath();
   if (kind === 'coffee') { for (const dx of [-8, 0]) { c.moveTo(dx, -7); c.lineTo(dx + 8, 0); c.lineTo(dx, 7); c.closePath(); } }
   else if (kind === 'gaffa') { c.moveTo(0, -9); c.lineTo(8, -6); c.lineTo(7, 2); c.quadraticCurveTo(4, 7, 0, 10); c.quadraticCurveTo(-4, 7, -7, 2); c.lineTo(-8, -6); c.closePath(); }
+  else if (kind === 'snow') { c.fill(); Cc(c, 0, 0, 9, '#fff'); Cc(c, -3, -3, 3, '#e8f6ff'); c.strokeStyle = '#7fb6e0'; c.lineWidth = 1.5; c.beginPath(); c.arc(0, 0, 9, 0.3, 1.9); c.stroke(); c.restore(); return; }
   else { c.moveTo(2, -10); c.lineTo(-6, 2); c.lineTo(-1, 2); c.lineTo(-3, 10); c.lineTo(6, -2); c.lineTo(1, -2); c.closePath(); }
   c.fill(); c.restore();
 }
@@ -3330,6 +3480,25 @@ function drawEnts() {
         c.strokeRect(e.x - 80, STAGE.top - 30, 160, 30); c.restore();
         drawStamp(c, e.x, e.y, 1);
       }
+    } else if (e.type === 'ice') {
+      const k = Math.min(1, e.t / 30) * Math.min(1, (640 - e.t) / 40), S = STAGE;
+      c.save(); c.globalAlpha = 0.75 * k; const ig = c.createLinearGradient(0, S.top - 6, 0, S.top + 14); ig.addColorStop(0, '#e8f8ff'); ig.addColorStop(1, '#7fc4f0');
+      c.fillStyle = ig; c.beginPath(); c.ellipse(e.x, S.top + 3, e.w / 2, 9, 0, 0, TAU); c.fill();
+      c.globalAlpha = k; c.strokeStyle = 'rgba(255,255,255,0.9)'; c.lineWidth = 2; c.beginPath(); c.moveTo(e.x - e.w * 0.3, S.top); c.lineTo(e.x - e.w * 0.05, S.top + 1); c.stroke();
+      if (e.t < 30) { c.fillStyle = '#bfe8ff'; c.font = '900 22px Impact,"Arial Black",sans-serif'; c.textAlign = 'center'; c.fillText('❄', e.x, S.top - 20); }
+      for (let i = 0; i < 3; i++) { const sx = e.x + Math.sin(frame * 0.05 + i * 2.1 + e.x) * e.w * 0.4; c.globalAlpha = k * (0.5 + 0.5 * Math.sin(frame * 0.2 + i)); Cc(c, sx, S.top - 2, 2.2, '#fff'); }
+      c.restore();
+    } else if (e.type === 'snowball') {
+      Cc(c, e.x, e.y, 11, '#ffffff'); Cc(c, e.x - 3, e.y - 3, 4, '#f4fbff'); c.strokeStyle = '#9cc8e8'; c.lineWidth = 2; c.beginPath(); c.arc(e.x, e.y, 11, 0.2, 1.8); c.stroke();
+    } else if (e.type === 'gadget' && XMAS) {   // Weihnachten: Power-ups kommen als Geschenke
+      if (e.landed && e.t > 480 && (frame >> 2) % 2) continue;
+      if (!e.landed) {
+        c.fillStyle = '#fff'; c.beginPath(); c.arc(e.x, e.y - 84, 30, PI, TAU); c.fill();
+        c.fillStyle = '#d8322b'; for (let k = 0; k < 3; k++) { c.beginPath(); c.moveTo(e.x, e.y - 84); c.arc(e.x, e.y - 84, 30, PI + k * PI / 3 + PI / 12, PI + k * PI / 3 + PI / 4); c.fill(); }
+        c.strokeStyle = 'rgba(255,255,255,0.7)'; c.lineWidth = 1; c.beginPath(); c.moveTo(e.x - 29, e.y - 84); c.lineTo(e.x - 14, e.y - 44); c.moveTo(e.x + 29, e.y - 84); c.lineTo(e.x + 14, e.y - 44); c.stroke();
+      }
+      drawPresent(c, e.x, e.y, e.kind, e.landed ? e.t : 0);
+      continue;
     } else if (e.type === 'gadget') {
       const g = GADGETS[e.kind];
       if (e.landed && e.t > 480 && (frame >> 2) % 2) continue;
@@ -3769,6 +3938,7 @@ function drawCarousel(p, cx, gy, big, sp, top, bot, arrowDX) {
 const ARENA_INFO = [
   { col: '#ff3b6b', tag: 'ALL AREAS', facts: ['Lautstärke: 11', 'Spezial: Pyro-Säulen', 'Absturzgefahr: hoch'] },
   { col: '#5fae4a', tag: 'CAMPING', facts: ['Mückenfaktor: hoch', 'Spezial: Wildwechsel', 'Gogo: anwesend'] },
+  { col: '#5bb8ff', tag: 'LADEHOF', facts: ['Temperatur: −4 °C', 'Spezial: Glatteis', 'Glühwein: leer'] },
   { col: '#ffd23f', tag: 'ÜBERRASCHUNG', facts: ['Keine Ahnung.', 'Wirklich nicht.', 'Lass dich überraschen.'] }
 ];
 let arenaPick = null;   // { i, ar, t } – Stempel läuft, danach geht's los
@@ -3811,7 +3981,7 @@ function drawArenaPreview(c, i, x, y, w, h) {   // Live-Mini-Vorschau der Arena 
   ARENA = ARENAS[i].id; cam.x = 640; cam.y = 420; cam.z = 1;
   c.translate(x, y); c.scale(w / W, h / H);
   drawBackground(frame, false);
-  c.translate(W / 2, H / 2); c.scale(0.92, 0.92); c.translate(-640, -400); drawStage(frame);
+  c.translate(W / 2, H / 2); c.scale(0.92, 0.92); c.translate(-640, -400); drawStage(frame); if (XMAS) drawXmasDeco(frame);
   ARENA = keepA; Object.assign(cam, keepCam);
   c.restore();
 }
@@ -3821,7 +3991,7 @@ function drawArenaSelect() {
   c.save(); c.font = '900 38px Impact,"Arial Black",sans-serif'; c.textAlign = 'left'; c.lineWidth = 6; c.lineJoin = 'round'; c.strokeStyle = '#2a0d3d';
   const tx = TOUCH ? 270 : 205; c.strokeText('VENUE WÄHLEN', tx, 54); c.fillStyle = '#ffd23f'; c.fillText('VENUE WÄHLEN', tx, 54); c.restore();
   if (!guest && !arenaPick) backBtn('arenaBack', 'ZURÜCK');
-  const pw = 300, ph = 430, gap = 40, x0 = (W - (n * pw + (n - 1) * gap)) / 2, top = 104;
+  const pw = n > 3 ? 272 : 300, ph = 430, gap = n > 3 ? 24 : 40, x0 = (W - (n * pw + (n - 1) * gap)) / 2, top = 104;
   for (let k = 0; k < n; k++) {
     const i = k, on = i === cur, info = ARENA_INFO[i], picked = arenaPick && arenaPick.i === i;
     const sway = Math.sin(frame * 0.025 + k * 1.7) * (on ? 0.012 : 0.025), cx = x0 + k * (pw + gap) + pw / 2, sc = on ? 1.06 : 0.94;
@@ -3834,9 +4004,9 @@ function drawArenaSelect() {
     RR(c, -pw / 2, 28, pw, 46, 0, info.col);
     c.textAlign = 'center'; c.font = '900 30px Impact,"Arial Black",sans-serif'; c.fillStyle = '#fff'; c.fillText(info.tag, 0, 62);
     drawArenaPreview(c, i, -pw / 2 + 16, 86, pw - 32, (pw - 32) * 9 / 16);
-    { const nm = i >= ARENAS.length ? 'ZUFALL' : ARENAS[i].name, two = nm.length > 14 && nm.includes(' AM ');
+    { const nm = i >= ARENAS.length ? 'ZUFALL' : ARENAS[i].name, sp = nm.includes(' AM ') ? ' AM ' : ' BEI ', two = nm.length > 14 && nm.includes(sp);
       c.font = `900 ${two ? 22 : 26}px Impact,"Arial Black",sans-serif`; c.fillStyle = '#1a1024';
-      if (two) { const k = nm.indexOf(' AM '); c.fillText(nm.slice(0, k), 0, 258); c.fillText(nm.slice(k + 1), 0, 282); } else c.fillText(nm, 0, 270); }
+      if (two) { const k = nm.indexOf(sp); c.fillText(nm.slice(0, k), 0, 258); c.fillText(nm.slice(k + 1), 0, 282); } else c.fillText(nm, 0, 270); }
     { const two = i < ARENAS.length && ARENAS[i].name.length > 14; c.font = '15px system-ui,sans-serif'; c.fillStyle = '#4a4560'; info.facts.forEach((f, j) => c.fillText(f, 0, (two ? 312 : 302) + j * 24)); }
     for (let b = 0; b < 26; b++) RR(c, -pw / 2 + 30 + b * 9.4, ph - 40, b % 3 ? 3 : 6, 22, 1, '#1a1024');   // Barcode
     if (picked) {   // GEBUCHT-Stempel knallt drauf
@@ -4168,6 +4338,7 @@ function render() {
   ui = [];
   if (isPortrait()) { drawRotate(); return; }
   drawBackground(frame, scene === 'title' || scene === 'select' || scene === 'online' || scene === 'arena');   // LED-Wand nur im Kampf
+  if (XMAS) drawSnow(frame);
   if (scene === 'title') { drawTitle(); if (a2hs) { ui = []; drawA2HS(); } else if (news) { ui = []; ctx.fillStyle = 'rgba(0,0,0,0.72)'; ctx.fillRect(0, 0, W, H); if (!reOpen) openNews(); } else if (HS.show) { ui = []; drawBoard(); } drawToast(); return; }
   if (scene === 'online') { drawOnline(); drawToast(); return; }
   if (scene === 'select') { drawSelect(); drawToast(); return; }
@@ -4175,7 +4346,7 @@ function render() {
   c.save();
   const sx = shake ? rand(-shake, shake) : 0, sy = shake ? rand(-shake, shake) : 0;
   c.translate(W / 2 + sx, H / 2 + sy); c.scale(cam.z, cam.z); c.translate(-cam.x, -cam.y);
-  drawStage(frame);
+  drawStage(frame); if (XMAS) drawXmasDeco(frame);
   for (const f of F) drawFighter(f);
   drawEnts();
   drawParts();
