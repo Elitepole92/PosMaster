@@ -224,13 +224,13 @@ function fightStep(i, t) {
   // galoppierender Bass (verzerrt, eine Oktave hoch gedoppelt – hörbar auf kleinen Lautsprechern)
   if (st % 4 !== 1) { fOsc('sawtooth', ch.b, t, 0.11, 0.16, 700, 0.004, true); fOsc('sawtooth', ch.b * 2, t, 0.11, 0.07, 1100, 0.004, true); }
   // Power-Chords: Grundton + Quinte + Oktave, synkopiert
-  if (st === 0 || st === 6 || st === 10) for (const m of [1, 1.4983, 2]) { fOsc('sawtooth', ch.b * 2 * m, t, st === 0 ? 0.32 : 0.18, 0.05, 2400, 0.005, true); fOsc('sawtooth', ch.b * 2 * m * 1.006, t, st === 0 ? 0.32 : 0.18, 0.04, 2400, 0.005, true); }
+  if (st === 0 || st === 6 || st === 10) for (const m of [1, 1.4983, 2]) { const v = XMAS ? 0.5 : 1; fOsc('sawtooth', ch.b * 2 * m, t, st === 0 ? 0.32 : 0.18, 0.05 * v, 2400, 0.005, true); fOsc('sawtooth', ch.b * 2 * m * 1.006, t, st === 0 ? 0.32 : 0.18, 0.04 * v, 2400, 0.005, true); }
   // Streicherfläche über den ganzen Takt
-  if (st === 0) ch.n.forEach(f => { fOsc('sawtooth', f / 2, t, bl * 0.98, 0.022, 1500, 0.35); fOsc('sawtooth', f / 2 * 1.004, t, bl * 0.98, 0.018, 1500, 0.35); });
+  if (st === 0) ch.n.forEach(f => { fOsc('sawtooth', f / 2, t, bl * 0.98, XMAS ? 0.01 : 0.022, 1500, 0.35); fOsc('sawtooth', f / 2 * 1.004, t, bl * 0.98, XMAS ? 0.008 : 0.018, 1500, 0.35); });
   // Bläser-Melodie in der zweiten Phrase: lange Töne, kein Gedudel
-  if (phrase && (st === 0 || st === 8)) { const f = st === 0 ? ch.n[2] : ch.n[1] * 2; fOsc('sawtooth', f, t, bl / 2 * 0.95, 0.04, 1800, 0.06); fOsc('square', f / 2, t, bl / 2 * 0.95, 0.015, 1200, 0.06); if (XMAS) bell(f * 2, t, 0.05, 1.2); }
+  if (phrase && (st === 0 || st === 8)) { const f = st === 0 ? ch.n[2] : ch.n[1] * 2; fOsc('sawtooth', f, t, bl / 2 * 0.95, XMAS ? 0.015 : 0.04, 1800, 0.06); fOsc('square', f / 2, t, bl / 2 * 0.95, XMAS ? 0.006 : 0.015, 1200, 0.06); if (XMAS) bell(f * 2, t, 0.11, 1.6); }
   if (XMAS) {   // Weihnachten: Glöckchen spielen die Akkordtöne mit, Schlittenglocken auf den Offbeats
-    if (st % 4 === 0) bell(ch.n[[2, 1, 0, 1][st / 4]] * 2, t, 0.03, 0.6);
+    if (st % 2 === 0) bell(ch.n[[2, 1, 0, 1][(st >> 1) % 4]] * 2, t, st % 4 === 0 ? 0.075 : 0.05, 0.7);
     if (st % 2 === 1) mNoise(t, 0.06, 0.03, 9000, 'bandpass');
   }
 }
@@ -259,12 +259,12 @@ function musicStep(i, t) {   // Lobby: dynamisch, 122 BPM, 16tel-Raster – Four
   if (XMAS && st % 2 === 0) { mNoise(t, 0.07, st % 4 === 0 ? 0.05 : 0.03, 9500, 'bandpass'); mNoise(t + 0.03, 0.05, 0.025, 7200, 'bandpass'); }   // Schlittenglöckchen
   else if (st % 2 === 1) mNoise(t, 0.025, 0.015, 9500, 'highpass');
   if (bar === 3 && st >= 12) mNoise(t, 0.08, 0.04 + (st - 12) * 0.02, 1800, 'bandpass');   // Snare-Fill
-  if (st % 2 === 0) fOsc('sawtooth', st % 4 === 2 ? ch.b * 2 : ch.b, t, 0.13, 0.12, 650, 0.004, true);   // Oktav-Bass
-  if (st === 0) ch.n.forEach(f => fOsc('sawtooth', f / 2, t, bl * 0.97, 0.018, 1300, 0.25));   // Fläche
+  if (st % 2 === 0) fOsc('sawtooth', st % 4 === 2 ? ch.b * 2 : ch.b, t, 0.13, XMAS ? 0.07 : 0.12, 650, 0.004, true);   // Oktav-Bass
+  if (st === 0) ch.n.forEach(f => fOsc('sawtooth', f / 2, t, bl * 0.97, XMAS ? 0.008 : 0.018, 1300, 0.25));   // Fläche
   const arp = [0, 1, 2, 1][(st >> 1) % 4], oct = phrase && st >= 8 ? 2 : 1;
-  if (st % 2 === 0) fOsc('sawtooth', ch.n[arp] * oct, t, 0.16, 0.028, 2000 + 600 * Math.sin(i * 0.05), 0.004);   // Pluck mit wanderndem Filter
-  if (XMAS && st % 2 === 0) bell(ch.n[arp] * oct * 2, t, 0.022, 0.5);   // Glöckchen spielen das Arpeggio mit
-  if (phrase && (st === 0 || st === 10)) { fOsc('triangle', ch.n[2] * 2, t, 0.5, 0.03, 3000, 0.02); if (XMAS) bell(ch.n[2] * 4, t, 0.035, 1.2); }   // Glanz-Ton
+  if (st % 2 === 0) fOsc('sawtooth', ch.n[arp] * oct, t, 0.16, XMAS ? 0.008 : 0.028, 2000 + 600 * Math.sin(i * 0.05), 0.004);   // Pluck mit wanderndem Filter
+  if (XMAS && st % 2 === 0) bell(ch.n[arp] * oct * 2, t, 0.07, 0.7);   // Glöckchen spielen das Arpeggio mit
+  if (phrase && (st === 0 || st === 10)) { fOsc('triangle', ch.n[2] * 2, t, 0.5, 0.03, 3000, 0.02); if (XMAS) bell(ch.n[2] * 4, t, 0.09, 1.6); }   // Glanz-Ton
 }
 function musicTick() {
   const menu = scene === 'title' || scene === 'online' || scene === 'select' || scene === 'arena', fight = scene === 'countdown' || scene === 'fight';
@@ -1252,7 +1252,7 @@ const isCPU = () => settings.mode === 1 && !NET.role;
 // Patch = Fehlerbehebungen. Die oberste Zeile ist die aktuelle Version; das Update-Fenster zeigt nur die
 // Neuerungen der neuesten Version mit Spieler-Infos (reine Bugfix-Versionen bleiben stumm).
 const CHANGELOG = [
-  { v: '4.6.1', news: [] },   // Beta-Stand – jede Beta-Veröffentlichung zählt hier hoch, sonst lädt sich die App nicht neu
+  { v: '4.6.2', news: [] },   // Beta-Stand – jede Beta-Veröffentlichung zählt hier hoch, sonst lädt sich die App nicht neu
   { v: '4.5.0', chars: ['sfx'], news: [
     ['🧨', 'Neuer Kämpfer: der SFX Operator – Finisher „Falscher Kanal“'],
     ['🏕️', 'Neues Venue: Trailerpark am Waldrand'],
@@ -1795,7 +1795,7 @@ function control(f, inp, o) {
 }
 function ko(f, o) {
   f.dead = true; f.stocks--; f.respawnT = 100; f.fin = null; f.atk = null; f.hitstun = 0; f.rot = 0; f.tumble = 0;
-  f.shielding = false; f.shieldT = 0; f.shieldCD = 0; f.armor = false; f.broken = 0; f.buf = null; f.squash = 0; f.cough = 0; f.zapped = 0; f.boost = null;
+  f.shielding = false; f.shieldT = 0; f.shieldCD = 0; f.armor = false; f.broken = 0; f.frozen = 0; f.buf = null; f.squash = 0; f.cough = 0; f.zapped = 0; f.boost = null;
   const x = clamp(f.x, BLAST.x1 + 30, BLAST.x2 - 30), y = clamp(f.y - 30, BLAST.y1 + 30, BLAST.y2 - 30);
   koFx.push({ x, y, t: 0, ang: Math.atan2(400 - y, 640 - x), col: f.def.color });
   shake = 28; flashScreen = 8; flashCol = '255,255,255'; sfx.ko();
@@ -3178,8 +3178,6 @@ function drawXmasTitleBg(T) {   // Hauptmenü: Lichterkette oben, Bäume und Ges
 function drawXmasTitleFg(T) {   // Schnee auf dem Schriftzug und eine Mütze auf dem B
   const c = ctx, size = T ? 100 : 84, y = (T ? 116 : 128) + Math.sin(frame * 0.05) * 3;
   c.save(); c.font = `900 ${size}px Impact,"Arial Black",sans-serif`; const w = c.measureText('BACKSTAGE BRAWL').width, x0 = W / 2 - w / 2, top = y - size * 0.72;
-  c.fillStyle = '#f4f8ff';
-  for (let x = x0 + 6; x < x0 + w - 10; x += 22) { if (Math.abs(x - (x0 + w * 0.52)) < 16) continue; c.beginPath(); c.ellipse(x + 8, top + 2, 13, 6 + ((x * 7) % 4), 0, PI, TAU); c.fill(); }
   c.restore();
   c.save(); c.translate(x0 + size * 0.28, top - 4); c.rotate(-0.35); c.scale(size / 60, size / 60);
   c.fillStyle = '#d8322b'; c.beginPath(); c.moveTo(-17, 2); c.quadraticCurveTo(-6, -30, -24, -34); c.lineTo(-20, -28); c.quadraticCurveTo(-2, -22, 17, 2); c.closePath(); c.fill();
