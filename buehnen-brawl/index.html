@@ -1237,7 +1237,7 @@ const isCPU = () => settings.mode === 1 && !NET.role;
 // Patch = Fehlerbehebungen. Die oberste Zeile ist die aktuelle Version; das Update-Fenster zeigt nur die
 // Neuerungen der neuesten Version mit Spieler-Infos (reine Bugfix-Versionen bleiben stumm).
 const CHANGELOG = [
-  { v: '4.5.9', news: [] },   // Beta-Stand – jede Beta-Veröffentlichung zählt hier hoch, sonst lädt sich die App nicht neu
+  { v: '4.5.10', news: [] },   // Beta-Stand – jede Beta-Veröffentlichung zählt hier hoch, sonst lädt sich die App nicht neu
   { v: '4.5.0', chars: ['sfx'], news: [
     ['🧨', 'Neuer Kämpfer: der SFX Operator – Finisher „Falscher Kanal“'],
     ['🏕️', 'Neues Venue: Trailerpark am Waldrand'],
@@ -1614,7 +1614,8 @@ function stepEnts() {
       if (e.ph === 0) {   // fliegt zum Gegner
         if (o.dead || e.t > 100) { e.dead = true; sparks(e.x, e.y, '#39ff6a', 10); continue; }
         const dx = o.x - e.x, dy = o.y - o.def.h * 0.55 - e.y, d = Math.hypot(dx, dy) || 1, sp = Math.min(8.5, 3 + e.t * 0.2);
-        e.vx = lerp(e.vx, dx / d * sp, 0.1); e.vy = lerp(e.vy, dy / d * sp, 0.1);   // lenkt träge – man kann ausweichen e.x += e.vx; e.y += e.vy;
+        e.vx = lerp(e.vx, dx / d * sp, 0.1); e.vy = lerp(e.vy, dy / d * sp, 0.1);   // lenkt träge – man kann ausweichen
+        e.x += e.vx; e.y += e.vy;
         e.tr.push([r1(e.x), r1(e.y)]); if (e.tr.length > 10) e.tr.shift();
         if (hittable(o) && overlap({ x: e.x - 18, y: e.y - 18, w: 36, h: 36 }, hurtbox(o)) && o.shielding) {   // Schild = Firewall
           e.dead = true; sparks(e.x, e.y, '#39ff6a', 14);
