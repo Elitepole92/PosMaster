@@ -1301,7 +1301,7 @@ const isCPU = () => settings.mode === 1 && !NET.role;
 // Patch = Fehlerbehebungen. Die oberste Zeile ist die aktuelle Version; das Update-Fenster zeigt nur die
 // Neuerungen der neuesten Version mit Spieler-Infos (reine Bugfix-Versionen bleiben stumm).
 const CHANGELOG = [
-  { v: '4.6.7', news: [] },   // Beta-Stand – jede Beta-Veröffentlichung zählt hier hoch, sonst lädt sich die App nicht neu
+  { v: '4.6.8', news: [] },   // Beta-Stand – jede Beta-Veröffentlichung zählt hier hoch, sonst lädt sich die App nicht neu
   { v: '4.5.0', chars: ['sfx'], news: [
     ['🧨', 'Neuer Kämpfer: der SFX Operator – Finisher „Falscher Kanal“'],
     ['🏕️', 'Neues Venue: Trailerpark am Waldrand'],
@@ -3189,8 +3189,31 @@ function drawPresent(c, x, y, kind, t) {   // Geschenkbox mit Schleife, Farbe je
 // Weihnachtsmütze – Kopfposition je Figur (x, y relativ zu den Füßen, Neigung, Größe)
 const HATS = { hamster: [8, -63, -0.25, 1.0], hm: [19, -104, -0.15, 0.88], cemil: [3, -84, -0.1, 0.78], rigger: [7, -121, -0.1, 0.9], gerch: [5, -108, -0.1, 0.88],
   caterer: [3, -95, -0.12, 0.82], pm: [1, -110, -0.12, 0.82], mb: [6, -115, -0.1, 0.92], op: [4, -122, -0.1, 0.88], it: [12, -120, -0.12, 0.88], sfx: [6, -116, -0.1, 0.88] };
+// Figuren mit Helm/Mütze/Haube bekommen statt der Weihnachtsmütze ein aufgestecktes Rentiergeweih: [dx, dy, Neigung, Größe] relativ zur Mützenposition
+const ANTLERS = { hamster: [0, 0, 0.1, 1], cemil: [0, 0, 0, 1], rigger: [0, 0, 0, 1], gerch: [0, 0, 0, 1], caterer: [0, 0, 0, 1], sfx: [0, 0, 0, 1] };
+function drawAntlers(c, f, h) {
+  const [ax, ay, ar, as] = ANTLERS[f.def.id], [x, y, rot, s] = h, wob = Math.sin((f.t || 0) * 0.2) * 0.04;
+  c.save(); c.translate(x + ax, y + ay); c.rotate(rot * 0.5 + ar); c.scale(s * as, s * as);
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  c.strokeStyle = '#1b1b1d'; c.lineWidth = 3.5; c.beginPath(); c.arc(0, 12, 17, PI * 1.12, PI * 1.88); c.stroke();   // Haarreif
+  for (const sd of [-1, 1]) {
+    c.save(); c.translate(sd * 9, -2); c.rotate(sd * (0.25 + wob));
+    // Geweih: Stange mit zwei Enden
+    const ant = () => { c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(sd * 2, -14, sd * 9, -26); c.moveTo(sd * 3, -12); c.quadraticCurveTo(sd * -3, -18, sd * -4, -24); c.moveTo(sd * 6, -19); c.quadraticCurveTo(sd * 12, -20, sd * 15, -25); c.stroke(); };
+    c.strokeStyle = '#3a2412'; c.lineWidth = 6.5; ant(); c.strokeStyle = '#a8743e'; c.lineWidth = 4; ant();
+    c.restore();
+    // Ohr
+    c.save(); c.translate(sd * 17, 0); c.rotate(sd * (1.0 + wob * 2));
+    c.fillStyle = '#7a4f2c'; c.beginPath(); c.ellipse(0, -7, 4.5, 9, 0, 0, TAU); c.fill(); c.fillStyle = '#e8a8a0'; c.beginPath(); c.ellipse(0, -6.5, 2.2, 6, 0, 0, TAU); c.fill();
+    c.restore();
+  }
+  c.save(); c.shadowColor = '#ffd23f'; c.shadowBlur = 6; Cc(c, 0, -5, 3.6, '#ffd23f'); c.restore(); c.fillStyle = '#7a5a10'; c.fillRect(-2.2, -4.6, 4.4, 1.2);   // Glöckchen
+  Cc(c, -5, -4, 2.6, '#2e9d4a'); Cc(c, 5, -4, 2.6, '#2e9d4a'); Cc(c, 0, -9, 1.8, '#d8322b');   // Stechpalme
+  c.restore();
+}
 function drawHat(c, f) {
   const h = HATS[f.def.id] || [6, -f.def.h - 4, -0.12, 0.9], [x, y, rot, s] = h, sw = Math.sin((f.t || 0) * 0.15) * 0.08;
+  if (ANTLERS[f.def.id]) { drawAntlers(c, f, h); return; }
   c.save(); c.translate(x, y); c.rotate(rot); c.scale(s, s);
   c.fillStyle = '#d8322b'; c.beginPath(); c.moveTo(-17, 2); c.quadraticCurveTo(-8, -26, 6 + sw * 30, -30); c.quadraticCurveTo(-14 + sw * 20, -38, -26 + sw * 30, -30); c.quadraticCurveTo(-10, -16, 17, 2); c.closePath();
   c.fillStyle = '#d8322b'; c.beginPath(); c.moveTo(-17, 2); c.quadraticCurveTo(-6, -30, -24 + sw * 30, -34); c.lineTo(-20 + sw * 30, -28); c.quadraticCurveTo(-2, -22, 17, 2); c.closePath(); c.fill();
@@ -3208,11 +3231,12 @@ function drawSnow(T) {
   c.restore();
 }
 // Deko in allen Arenen: Schneehauben auf Plattformen und Bühnenkante, Lichterkette an den Traversen
-function drawXmasDeco(T) {
+function drawXmasDeco(T, k = 1) {   // k: Haubendicke (in der Mini-Vorschau dicker, sonst sieht man sie nicht)
   const c = ctx, S = STAGE;
-  const cap = (x1, x2, y) => { c.fillStyle = '#f4f8ff'; c.beginPath(); c.moveTo(x1 - 4, y + 2); for (let x = x1; x <= x2; x += 16) c.quadraticCurveTo(x + 8, y - 7 - ((x * 7) % 5), x + 16, y - 1); c.lineTo(x2 + 4, y + 2); c.closePath(); c.fill(); c.fillStyle = 'rgba(160,200,235,0.5)'; c.fillRect(x1, y, x2 - x1, 2); };
+  const cap = (x1, x2, y) => { c.fillStyle = '#f4f8ff'; c.beginPath(); c.moveTo(x1 - 4, y + 2); for (let x = x1; x <= x2; x += 16 * k) c.quadraticCurveTo(x + 8 * k, y - (7 + ((x * 7) % 5)) * k, x + 16 * k, y - 1); c.lineTo(x2 + 4, y + 2); c.closePath(); c.fill(); c.fillStyle = 'rgba(160,200,235,0.5)'; c.fillRect(x1, y, x2 - x1, 2); };
   for (const p of PLATS) cap(p.x1 + 4, p.x2 - 4, p.y);
   if (ARENA !== 'camper') cap(S.x1 + 6, S.x2 - 6, S.top);
+  else { cap(S.x1 + 2, S.x2 - 2, S.top + 1); for (const g of CAMP_GROUND) cap(Math.max(g.x1, -600), Math.min(g.x2, 1900), g.y + 1); }   // Wiese und Waldboden verschneit
   const cols = ['#ff3b3b', '#ffd23f', '#3bd16a', '#3ba8ff', '#ff7ae0'];
   for (const p of PLATS) {   // Lichterkette in Bögen unter der Plattform
     c.strokeStyle = '#1d3a1d'; c.lineWidth = 1.5; c.beginPath();
@@ -4210,10 +4234,15 @@ function drawArenaPreview(c, i, x, y, w, h) {   // Live-Mini-Vorschau der Arena 
   }
   const keepA = ARENA, keepCam = { x: cam.x, y: cam.y, z: cam.z };
   ARENA = ARENAS[i].id; cam.x = 640; cam.y = 420; cam.z = 1;
-  c.translate(x, y); c.scale(w / W, h / H);
+  c.save(); c.translate(x, y); c.scale(w / W, h / H);
   drawBackground(frame, false);
-  c.translate(W / 2, H / 2); c.scale(0.92, 0.92); c.translate(-640, -400); drawStage(frame); if (XMAS) drawXmasDeco(frame);
-  ARENA = keepA; Object.assign(cam, keepCam);
+  c.translate(W / 2, H / 2); c.scale(0.92, 0.92); c.translate(-640, -400); drawStage(frame); if (XMAS) drawXmasDeco(frame, 3.2);
+  c.restore(); ARENA = keepA; Object.assign(cam, keepCam);
+  if (XMAS) {   // Schneefall in Vorschau-Größe
+    c.fillStyle = '#ffffff';
+    for (let k = 0; k < 46; k++) { const sp = 0.25 + (k % 4) * 0.12, fx = x + ((k * 53 + Math.sin(frame * 0.02 + k) * 6 + i * 31) % w + w) % w, fy = y + ((k * 37 + frame * sp + i * 17) % (h + 6)) - 3;
+      c.globalAlpha = 0.55 + (k % 3) * 0.15; c.beginPath(); c.arc(fx, fy, 0.9 + (k % 3) * 0.6, 0, TAU); c.fill(); }
+  }
   c.restore();
 }
 function drawArenaSelect() {
